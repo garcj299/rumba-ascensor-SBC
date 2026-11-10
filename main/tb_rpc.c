@@ -1,0 +1,179 @@
+#include "tb_rpc.h"
+
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_http_client.h"
+#include "esp_log.h"
+
+#include "ota.h"
+#include "tb_http.h"
+
+#define RPC_CHECK_FIRMWARE "checkFirmware"
+#define POLL_TIMEOUT_MS    20000
+#define STR_(x) #x
+#define STR(x)  STR_(x)
+#define TB_RPC_POLL_URL    TB_API_URL "/rpc?timeout=" STR(POLL_TIMEOUT_MS)
+#define RETRY_DELAY_MS     5000
+
+static const char *TAG = "TB_RPC";
+
+/* GET a url; deja el cuerpo (terminado en '\0') en body y el codigo HTTP en
+ * *status. timeout_ms es lo maximo que se espera la respuesta. */
+static esp_err_t http_get(const char *url, int timeout_ms, char *body, int body_len, int *status)
+{
+    esp_http_client_config_t cfg = {
+        .url = url,
+        .method = HTTP_METHOD_GET,
+        .timeout_ms = timeout_ms,
+    };
+    *status = 0;
+    body[0] = '\0';
+    esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    esp_err_t err = esp_http_client_open(client, 0);
+    if (err == ESP_OK) {
+        if (esp_http_client_fetch_headers(client) < 0) {
+            err = ESP_FAIL;
+        } else {
+            int n = esp_http_client_read_response(client, body, body_len - 1);
+            body[n > 0 ? n : 0] = '\0';
+            *status = esp_http_client_get_status_code(client);
+        }
+    }
+    esp_http_client_cleanup(client);
+    return err;
+}
+
+/* Contesta la orden id con json. Devuelve true si ThingsBoard respondio 200. */
+static bool reply(long id, const char *json)
+{
+    char url[160];
+    snprintf(url, sizeof(url), TB_API_URL "/rpc/%ld", id);
+    esp_http_client_config_t cfg = {
+        .url = url,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 5000,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&cfg);
+    esp_http_client_set_header(client, "Content-Type", "application/json");
+    esp_http_client_set_post_field(client, json, strlen(json));
+
+    esp_err_t err = esp_http_client_perform(client);
+    int status = err == ESP_OK ? esp_http_client_get_status_code(client) : 0;
+    esp_http_client_cleanup(client);
+    if (status != 200) {
+        ESP_LOGW(TAG, "No se pudo contestar la orden %ld (%s, HTTP %d)",
+                 id, esp_err_to_name(err), status);
+        return false;
+    }
+    return true;
+}
+
+/* Puntero al valor de "key": en body, saltando espacios; NULL si no esta.
+ * Como en tb_attr.c, basta con buscar la clave: el JSON lo arma ThingsBoard. */
+static const char *json_value(const char *body, const char *key)
+{
+    char pat[24];
+    snprintf(pat, sizeof(pat), "\"%s\"", key);
+    const char *p = strstr(body, pat);
+    if (!p) {
+        return NULL;
+    }
+    p += strlen(pat);
+    while (isspace((unsigned char)*p)) {
+        p++;
+    }
+    if (*p != ':') {
+        return NULL;
+    }
+    p++;
+    while (isspace((unsigned char)*p)) {
+        p++;
+    }
+    return p;
+}
+
+/* Saca el id y el metodo de {"id":7,"method":"checkFirmware","params":{}}.
+ * Devuelve false si falta alguno. */
+static bool parse_rpc(const char *body, long *id, char *method, size_t method_len)
+{
+    const char *p = json_value(body, "id");
+    if (!p) {
+        return false;
+    }
+    char *end;
+    *id = strtol(p, &end, 10);
+    if (end == p) {
+        return false;
+    }
+
+    p = json_value(body, "method");
+    if (!p || *p != '"') {
+        return false;
+    }
+    p++;
+    const char *q = strchr(p, '"');
+    if (!q || (size_t)(q - p) >= method_len) {
+        return false;
+    }
+    memcpy(method, p, q - p);
+    method[q - p] = '\0';
+    return true;
+}
+
+static void tb_rpc_task(void *arg)
+{
+    char body[256];
+    char method[32];
+    int status = 0;
+
+    while (1) {
+        /* Bloquea hasta POLL_TIMEOUT_MS: por eso va en su propia tarea. El
+         * timeout del cliente es algo mayor para que corte ThingsBoard. */
+        esp_err_t err = http_get(TB_RPC_POLL_URL, POLL_TIMEOUT_MS + 5000,
+                                 body, sizeof(body), &status);
+        if (err == ESP_OK && status == 408) {
+            continue; /* ninguna orden en POLL_TIMEOUT_MS: volver a esperar */
+        }
+        if (err != ESP_OK || status != 200) {
+            ESP_LOGW(TAG, "Long polling fallo (%s, HTTP %d), reintento",
+                     esp_err_to_name(err), status);
+            vTaskDelay(pdMS_TO_TICKS(RETRY_DELAY_MS));
+            continue;
+        }
+
+        long id;
+        if (!parse_rpc(body, &id, method, sizeof(method))) {
+            ESP_LOGW(TAG, "Orden sin id o metodo, se ignora: %s", body);
+            vTaskDelay(pdMS_TO_TICKS(RETRY_DELAY_MS));
+            continue;
+        }
+        ESP_LOGI(TAG, "Orden %ld de ThingsBoard: %s", id, method);
+        if (strcmp(method, RPC_CHECK_FIRMWARE) != 0) {
+            /* Sin contestar: el boton de ThingsBoard lo muestra como error. */
+            ESP_LOGW(TAG, "Metodo \"%s\" desconocido, se ignora", method);
+            continue;
+        }
+
+        /* Se contesta antes de comprobar: si hay version nueva,
+         * ota_check_and_update() reinicia sin volver, y la descarga tarda mas
+         * que el timeout del boton. El resultado sale en el log. */
+        reply(id, "{\"result\":\"comprobando\"}");
+        ota_check_and_update();
+        ESP_LOGI(TAG, "Comprobacion por RPC terminada (pila libre minima: %u bytes)",
+                 (unsigned)uxTaskGetStackHighWaterMark(NULL));
+    }
+}
+
+void tb_rpc_start(void)
+{
+    /* La de ota_sched (ota_check_and_update() corre aqui) mas 1 KB por los
+     * buffers de esta tarea. */
+    if (xTaskCreate(tb_rpc_task, "tb_rpc", 7168, NULL, 5, NULL) != pdPASS) {
+        ESP_LOGE(TAG, "No se pudo crear la tarea tb_rpc: sin ordenes RPC");
+    }
+}

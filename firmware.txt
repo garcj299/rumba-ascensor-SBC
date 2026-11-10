@@ -1,0 +1,10 @@
+# Firmware de rumba_ascensor. Se lee al compilar (CMakeLists.txt): tras cambiarlo,
+# volver a compilar con `idf.py build`.
+
+# Version del binario: la que el ESP32 compara con fw_version de ThingsBoard.
+# Subirla en cada binario que se publique (y poner la misma en el paquete OTA).
+version=1.0.0
+
+# Hora diaria (Madrid, HH:MM) a la que el ESP32 comprueba si hay firmware
+# nuevo en ThingsBoard sin reiniciarse.
+hora_ota=12:05

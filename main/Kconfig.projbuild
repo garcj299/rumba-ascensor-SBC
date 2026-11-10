@@ -1,0 +1,48 @@
+menu "Rumba Ascensor - ThingsBoard + OTA"
+
+    config TB_HOST
+        string "Servidor ThingsBoard"
+        default "eu.thingsboard.cloud"
+        help
+            Dominio donde esta la cuenta de ThingsBoard (el de la barra de
+            direcciones del navegador).
+
+    config TB_TOKEN
+        string "Access token del dispositivo"
+        default "RcPWqA6MF3YMmHBszg3o"
+        help
+            Devices -> (dispositivo) -> Copy access token.
+
+    config TB_PERIOD_S
+        int "Periodo de envio inicial (s)"
+        default 5
+        range 1 60
+        help
+            Se usa hasta leer de ThingsBoard el atributo compartido periodo_s,
+            o si no se puede leer. El rango es el mismo que acepta el ESP32
+            desde ThingsBoard.
+
+    config RUMBA_DEEP_SLEEP
+        bool "Ahorro: deep sleep entre envios"
+        default n
+        help
+            Desactivado por defecto: la OTA necesita el ESP32 despierto para
+            recibir el RPC del dashboard y ejecutar la comprobacion diaria (hora_ota
+            de firmware.txt),
+            y con deep sleep cada despertar seria un "arranque" que lanzaria la
+            comprobacion de firmware.
+            Activado: cada periodo_s el ESP32 despierta, conecta la WiFi, lee periodo_s
+            de ThingsBoard, mide la LDR una vez, envia y vuelve a deep sleep.
+            Un cambio de periodo_s se aplica en el siguiente despertar.
+            Desactivado: WiFi siempre encendida, LDR cada 500 ms y periodo_s
+            aplicado al instante por long polling (parte 2).
+
+    config RUMBA_USE_OLED
+        bool "Usar pantalla OLED SSD1306"
+        default y
+        help
+            Muestra el nivel de luz en el OLED (I2C, SDA=GPIO21, SCL=GPIO22).
+            Desactivado, no se toca el bus I2C. Sin pantalla conectada hay que
+            desactivarlo: el driver llena el log de errores 0x3c.
+
+endmenu

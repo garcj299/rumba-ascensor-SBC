@@ -1,0 +1,28 @@
+CONFIG_IDF_TARGET="esp32"
+
+# --- Flash y particiones ---
+# Tabla propia (partitions.csv): dos ranuras OTA (ota_0, ota_1) y una particion
+# SPIFFS "storage" para el fichero de configuracion wifi.txt. Dos ranuras no
+# caben en 2 MB; la placa tiene 16 MB, asi que 4 MB va sobrado.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# --- Tarea main ---
+# La comprobacion OTA corre en app_main, antes de lanzar las demas tareas;
+# esp_http_client + esp_ota_end (valida la imagen) no caben holgados en los
+# 3584 bytes por defecto.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
+
+# --- Servidor web del portal ---
+# Los navegadores de movil mandan cabeceras largas: con el limite por
+# defecto (512) algunas peticiones fallan con "431 Header Fields Too Large".
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+
+# --- SSD1306 (OLED) ---
+CONFIG_I2C_INTERFACE=y
+CONFIG_SSD1306_128x64=y
+CONFIG_SDA_GPIO=21
+CONFIG_SCL_GPIO=22
+# Los modulos OLED I2C tipicos no traen pin de reset: lo deshabilitamos.
+CONFIG_RESET_GPIO=-1
