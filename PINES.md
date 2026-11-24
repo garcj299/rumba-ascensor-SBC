@@ -31,19 +31,25 @@ fuerza de salida al máximo (`GPIO_DRIVE_CAP_3`). Respetar la polaridad.
 | + | GPIO25 |
 | − | GND |
 
-## Lector RFID Eccel RS232-B1 (13,56 MHz)
+## Lector RFID RC522 (MFRC522, 13,56 MHz)
 
-Habla RS232 con niveles reales (positivos y negativos), así que va a la UART2
-del ESP32 a través de un conversor MAX3232. Se alimenta a 5 V (VIN admite
-4,5-25 V).
+Módulo RFID-RC522 (placa azul). Va por SPI al bus VSPI del ESP32, sin
+conversor: trabaja a 3,3 V igual que el ESP32. Se alimenta **solo a 3V3**: el
+módulo no lleva regulador y a 5 V se daña. Lee etiquetas ISO 14443A (Mifare
+Classic 1K, Ultralight, NTAG213/215/216); las de 125 kHz no sirven.
 
-| Lector (J1/J2) | Conversor MAX3232 | ESP32 |
-| --- | --- | --- |
-| VIN | — | 5V (VIN) |
-| RS232 TX | entrada RS232 (R1IN) → R1OUT | GPIO16 (RX2) |
-| RS232 RX | salida RS232 (T1OUT) ← T1IN | GPIO17 (TX2) |
-| GND | GND | GND |
+| Pin del lector | ESP32 |
+| --- | --- |
+| 3.3V | 3V3 |
+| GND | GND |
+| SCK | GPIO18 |
+| MISO | GPIO19 |
+| MOSI | GPIO23 |
+| SDA (CS) | GPIO5 |
+| RST | GPIO4 |
+| IRQ | sin conectar |
 
-El conversor MAX3232 se alimenta a 3V3 (VCC) y GND.
+GPIO5 es un pin de arranque (strapping) del ESP32. Como CS no molesta, porque
+el lector no lo fuerza durante el arranque.
 
 Datasheets en `docs/datasheets/`.
