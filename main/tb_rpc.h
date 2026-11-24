@@ -9,7 +9,6 @@
  */
 #pragma once
 
-/* Lanza la tarea que espera ordenes RPC de ThingsBoard. Solo en modo continuo:
- * con deep sleep el ESP32 no escucha. Llamar con la WiFi conectada en modo
- * cliente, despues de la comprobacion OTA del arranque. */
+/* Lanza la tarea que espera ordenes RPC de ThingsBoard. Llamar con la WiFi
+ * conectada en modo cliente, despues de la comprobacion OTA del arranque. */
 void tb_rpc_start(void);

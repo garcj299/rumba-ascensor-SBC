@@ -1,13 +1,12 @@
 #include "tb_http.h"
 
-#include <stdio.h>
 #include <string.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
 
-#include "ldr_monitor.h"
+#include "telemetry.h"
 
 #define TB_TELEMETRY_URL TB_API_URL "/telemetry"
 
@@ -44,31 +43,35 @@ bool tb_http_send_telemetry(const char *json)
     return ok;
 }
 
-bool tb_http_send(int luz, int period_s)
-{
-    /* periodo_actual: confirma en ThingsBoard el periodo que se esta usando. */
-    char json[48];
-    snprintf(json, sizeof(json), "{\"luz\":%d,\"periodo_actual\":%d}", luz, period_s);
-    return tb_http_send_telemetry(json);
-}
-
 static void tb_http_task(void *arg)
 {
+    /* Del tamano del peor caso (unos 3,4 KB, fuera de la pila): la tabla
+     * entera siempre cabe. Solo lo usa esta tarea. */
+    static char json[TELEMETRY_JSON_MAX];
     while (1) {
-        /* Espera un periodo, o menos si tb_http_set_period() nos despierta:
-         * asi el periodo nuevo se aplica (y se confirma) en el acto. */
+        /* Espera un periodo, o menos si tb_http_send_now() nos despierta:
+         * asi un periodo nuevo o un cambio de estado salen en el acto. */
         ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(s_period_s * 1000));
-        int luz = ldr_monitor_get_percent(); /* 0-100 */
-        if (luz < 0) {
-            continue; /* todavia no hay ninguna lectura de la LDR */
+        telemetry_set_int("periodo_actual", s_period_s);
+        if (telemetry_to_json(json, sizeof(json)) < 0) {
+            ESP_LOGE(TAG, "La telemetria no cabe en %d bytes: no se envia", (int)sizeof(json));
+            continue;
         }
-        tb_http_send(luz, s_period_s);
+        tb_http_send_telemetry(json);
     }
 }
 
 void tb_http_start(void)
 {
-    xTaskCreate(tb_http_task, "tb_http", 4096, NULL, 5, &s_task);
+    /* La copia de la tabla de telemetria (~1 KB) va en la pila. */
+    xTaskCreate(tb_http_task, "tb_http", 6144, NULL, 5, &s_task);
+}
+
+void tb_http_send_now(void)
+{
+    if (s_task) {
+        xTaskNotifyGive(s_task);
+    }
 }
 
 bool tb_http_set_period(int seconds)
@@ -79,9 +82,7 @@ bool tb_http_set_period(int seconds)
     if (seconds != s_period_s) {
         s_period_s = seconds;
         ESP_LOGI(TAG, "Periodo cambiado a %d s", seconds);
-        if (s_task) {
-            xTaskNotifyGive(s_task);
-        }
+        tb_http_send_now();
     }
     return true;
 }

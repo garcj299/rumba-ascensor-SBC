@@ -725,8 +725,6 @@ CONFIG_TB_TOKEN="RcPWqA6MF3YMmHBszg3o"
 # default:
 CONFIG_TB_PERIOD_S=5
 # default:
-# CONFIG_RUMBA_DEEP_SLEEP is not set
-# default:
 CONFIG_RUMBA_USE_OLED=y
 # end of Rumba Ascensor - ThingsBoard + OTA
 

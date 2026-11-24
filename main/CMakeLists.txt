@@ -1,9 +1,9 @@
 idf_component_register(
-    SRCS "main.c" "cred_store.c" "wifi_manager.c" "web_portal.c" "ldr_monitor.c" "tb_http.c" "tb_attr.c" "ota.c"
-         "time_sync.c" "tb_rpc.c"
+    SRCS "main.c" "cred_store.c" "wifi_manager.c" "web_portal.c" "tb_http.c" "tb_attr.c" "ota.c"
+         "time_sync.c" "tb_rpc.c" "telemetry.c" "display.c" "ui.c"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_wifi esp_netif esp_event nvs_flash esp_http_server spiffs
-                 esp_adc esp_http_client esp_timer app_update ssd1306
+                 esp_http_client esp_timer app_update ssd1306
 )
 
 # Hora de la comprobacion OTA diaria, leida de firmware.txt en el CMakeLists.txt

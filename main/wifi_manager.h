@@ -17,7 +17,7 @@ void wifi_manager_init(void);
  */
 bool wifi_manager_connect_sta(const char *ssid, const char *pass);
 
-/* Desconecta y apaga la radio sin reconectar (antes de un deep sleep). */
+/* Desconecta y apaga la radio sin reconectar. */
 void wifi_manager_stop(void);
 
 /*

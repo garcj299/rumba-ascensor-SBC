@@ -15,10 +15,6 @@
  * tb_http_start(). */
 void tb_attr_start(void);
 
-/* Una sola lectura de periodo_s (para el modo deep sleep). Devuelve su valor,
- * sin comprobar el rango, o -1 si no se pudo leer. */
-int tb_attr_fetch_period(void);
-
 /* Lee los atributos compartidos keys ("a,b,c") del device y deja la respuesta
  * ({"shared":{...}}, terminada en '\0') en body. Devuelve false si falla la
  * peticion o ThingsBoard no contesta 200. */

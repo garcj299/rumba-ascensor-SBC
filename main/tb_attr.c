@@ -62,7 +62,9 @@ static int parse_period(const char *body)
     return end == p ? -1 : (int)v;
 }
 
-int tb_attr_fetch_period(void)
+/* Una sola lectura de periodo_s. Devuelve su valor, sin comprobar el rango,
+ * o -1 si no se pudo leer. */
+static int fetch_period(void)
 {
     char body[128];
     int status = 0;
@@ -106,7 +108,7 @@ static void tb_attr_task(void *arg)
 
     while (1) {
         if (need_fetch) {
-            int s = tb_attr_fetch_period();
+            int s = fetch_period();
             if (s >= 0) {
                 apply_period(s);
                 need_fetch = false;
