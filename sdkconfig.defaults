@@ -26,3 +26,7 @@ CONFIG_SDA_GPIO=21
 CONFIG_SCL_GPIO=22
 # Los modulos OLED I2C tipicos no traen pin de reset: lo deshabilitamos.
 CONFIG_RESET_GPIO=-1
+# Con 0 el texto sale cortado por la izquierda en nuestra pantalla: se
+# desplaza 2 columnas a la derecha (tipico de los controladores de 132
+# columnas como el SH1106). Si sigue cortado o se pasa, ajustar aqui.
+CONFIG_OFFSETX=2
