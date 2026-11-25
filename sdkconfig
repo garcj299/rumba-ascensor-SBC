@@ -730,6 +730,14 @@ CONFIG_RUMBA_USE_OLED=y
 CONFIG_RUMBA_USE_BUZZER=y
 # default:
 CONFIG_RUMBA_BUZZER_GPIO=25
+# default:
+CONFIG_RUMBA_USE_IR=y
+# default:
+CONFIG_RUMBA_IR_GPIO=27
+# default:
+CONFIG_RUMBA_IR_ACTIVE_LOW=y
+# default:
+CONFIG_RUMBA_IR_TEST_BEEP=y
 # end of Rumba Ascensor - ThingsBoard + OTA
 
 #
