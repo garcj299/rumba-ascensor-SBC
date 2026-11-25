@@ -199,8 +199,8 @@ está escuchando cuando se pulsa, se pierde (que es lo que se quiere para
    `ota_check_and_update()`, la misma comprobación que al arrancar. Contesta
    antes porque, si hay versión nueva, el ESP32 reinicia sin volver, y la
    descarga tarda más que los 10 s del botón. El resultado sale en el log.
-3. Otro método: no contesta (el botón lo muestra como error) y lo apunta en
-   el log.
+3. Un método que no es `checkFirmware` ni `buzzer`: no contesta (el botón lo
+   muestra como error) y lo apunta en el log.
 4. Si cae la red o TB contesta otra cosa, espera 5 s y vuelve a escuchar.
 5. Con el mutex de `ota_check_and_update()`, una pulsación durante la
    comprobación diaria espera a que acabe. Mientras comprueba no escucha:
@@ -217,6 +217,56 @@ está escuchando cuando se pulsa, se pierde (que es lo que se quiere para
    terminada (pila libre minima: N bytes)`.
 3. Para ver una actualización por botón: compilar una 1.0.5, publicarla y
    asignarla, y pulsar el botón (sin RST y lejos de la `hora_ota`).
+
+## Zumbador y su prueba por RPC
+
+El zumbador (KEPO KPMB-G2303L, en `PINES.md`) es **activo**: lleva su propio
+oscilador y suena a un tono fijo de ~400 Hz mientras su pin está a nivel alto.
+Desde el ESP32 no se puede cambiar ni el tono ni el volumen, solo el ritmo.
+Por eso cada aviso es un **patrón**: una secuencia de pitidos y silencios.
+
+| Patrón | Cómo suena | Para qué |
+| --- | --- | --- |
+| `aviso` | 1 pitido corto (150 ms) | Orden recibida |
+| `entrada` | 2 cortos (150 ms, 150 de silencio) | Etiqueta leída, entra en la cabina |
+| `obstaculo` | 5 rápidos (100 ms, 100 de silencio) | Algo bloquea la salida |
+| `error` | 1 largo (1 s) | Algo ha fallado |
+
+- Los tiempos están en la tabla de `main/buzzer_pattern.c`: cambiar cómo suena
+  un aviso es cambiar un número. Ningún paso baja de 100 ms porque el
+  zumbador tarda 50 ms en responder (datasheet).
+- Suenan en su propia tarea (`main/buzzer.c`): `buzzer_play()` vuelve al
+  momento, y un patrón nuevo corta al que esté sonando.
+- `RUMBA_USE_BUZZER` (menuconfig) lo desactiva para trabajar en silencio, y
+  `RUMBA_BUZZER_GPIO` cambia el pin (25 por defecto).
+
+### En ThingsBoard
+
+Un solo **RPC Button** en el dashboard **Rumba Ascensor**, igual que el de
+*Comprobar firmware* (ver arriba), cambiando:
+
+- *RPC method*: `buzzer`. *RPC method params*: `{}`.
+- *RPC request timeout*: `5000`.
+- *Button label*: `Probar zumbador`.
+
+### En el firmware (`main/tb_rpc.c`)
+
+- Con `buzzer` y params `{}` (el botón), **primero contesta**
+  `{"result":"demo"}` y luego hace sonar los cuatro patrones seguidos, con
+  800 ms de silencio entre uno y otro. La OLED muestra cuál suena
+  (`Estado: Prueba zumbador`, `aviso`, `1 de 4`) y al final `Terminada`.
+  Contesta antes porque la demo dura unos 6 s; mientras suena no escucha
+  otras órdenes (otra pulsación entonces da 504).
+- Con params `{"patron":"aviso"}` (o `"aviso"`) suena solo ese patrón y
+  contesta `{"result":"aviso"}`. No lo usa el botón; queda para probar uno
+  suelto. Con un patrón que no existe no contesta: el botón da error y en el
+  log sale `Orden buzzer sin un patron valido`.
+
+### Probarlo
+
+Pulsar **Probar zumbador**: el botón no da error, suenan los cuatro
+patrones en orden con su nombre en la OLED, y en el log sale `Orden N de
+ThingsBoard: buzzer` → `BUZZER: Patron "aviso"` … `BUZZER: Patron "error"`.
 
 ## Verificación de la actualización
 
@@ -271,7 +321,7 @@ ThingsBoard no contesta (en ese caso tampoco se podría informar).
   `http://` da 301 y el nodo falla). Ahora mismo ninguna regla de alarma la
   dispara.
 - En `idf.py menuconfig` el menú es *Rumba Ascensor - ThingsBoard + OTA*, con la
-  opción `RUMBA_USE_OLED`.
+  opciones `RUMBA_USE_OLED`, `RUMBA_USE_BUZZER` y `RUMBA_BUZZER_GPIO`.
 
 ## Conexionado
 
@@ -289,14 +339,16 @@ I2C, sale el aviso `DISPLAY: La OLED no contesta en 0x3c` y se sigue sin ella.
 | `main/wifi_manager.c` | Driver WiFi: conexión STA con espera por eventos, AP `espXXXX`, escaneo |
 | `main/web_portal.c` | Servidor HTTP: `GET /` (escaneo + formulario), `POST /connect` (guardar + reiniciar) |
 | `main/display.c` | Único dueño de la OLED SSD1306: 8 filas de 16 caracteres, con mutex |
-| `main/ui.c` | Pantallas de estado (conectando, conectado, modo AP) sobre `display.c` |
+| `main/ui.c` | Pantallas de estado (conectando, conectado, modo AP y una genérica de estado) sobre `display.c` |
+| `main/buzzer.c` | Zumbador: tarea que reproduce los patrones; `buzzer_play()` no bloquea |
+| `main/buzzer_pattern.c` | Tabla de patrones del zumbador (pitidos y silencios en ms) y sus nombres |
 | `main/telemetry.c` | Tabla clave-valor de la telemetría y su JSON; la rellena cada módulo |
 | `main/tb_http.c` | Tarea que envía toda la telemetría y el periodo en uso a ThingsBoard por HTTP cada `periodo_s`, o al momento con `tb_http_send_now()` |
 | `main/tb_attr.c` | Tarea que lee el atributo compartido `periodo_s` y escucha sus cambios (long polling); lectura de atributos compartidos para la OTA |
 | `main/ota.c` | OTA: lee `fw_*`, descarga el firmware de ThingsBoard, lo instala en la otra ranura y reinicia; comprobación diaria a la `hora_ota`; informa a ThingsBoard de la versión y del estado de la actualización |
 | `main/time_sync.c` | Zona horaria de Madrid y hora por SNTP (`pool.ntp.org`) |
-| `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling) y, con `checkFirmware`, lanza la comprobación OTA |
-| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED) |
+| `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling): `checkFirmware` lanza la comprobación OTA y `buzzer` hace sonar un patrón |
+| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador) |
 | `components/ssd1306` | Librería `nopnop2002/esp-idf-ssd1306` |
 | `partitions.csv` | Tabla de particiones OTA: `otadata`, `ota_0`, `ota_1` (1,8 MB) y SPIFFS `storage` (256 KB) |
 | `firmware.txt` | Versión del firmware (la que se compara con `fw_version`) y hora diaria de la comprobación OTA; se lee al compilar |
