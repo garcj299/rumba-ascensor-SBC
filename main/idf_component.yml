@@ -1,0 +1,9 @@
+## Componentes del registro de Espressif: se descargan en managed_components/
+## al compilar (esa carpeta y dependencies.lock estan en .gitignore).
+dependencies:
+  idf:
+    version: '>=5.0'
+  # Lector RFID RC522 (MFRC522) por SPI. Apache-2.0.
+  # https://components.espressif.com/components/abobija/rc522
+  # Pide ESP-IDF >=5.0; con la v6.1 aun sin probar.
+  abobija/rc522: ^4.0.1
