@@ -18,6 +18,10 @@
  * Zumbador (buzzer.c, buzzer_pattern.c): avisos sonoros con patrones de
  * pitidos, en su propia tarea. Se prueban con el RPC "buzzer" (tb_rpc.c).
  *
+ * Sensor de obstaculos FC-51 (ir_sensor.c, ir_debounce.c): lectura con
+ * antirrebote en su propia tarea; cada cambio va a la telemetria
+ * ("obstaculo") y al log.
+ *
  * Telemetria (telemetry.c, tb_http.c): cada modulo deja sus datos con
  * telemetry_set_*() y la tarea tb_http los envia todos juntos cada periodo.
  *
@@ -41,6 +45,7 @@
 #include "buzzer.h"
 #include "cred_store.h"
 #include "display.h"
+#include "ir_sensor.h"
 #include "ota.h"
 #include "tb_attr.h"
 #include "tb_http.h"
@@ -83,6 +88,7 @@ void app_main(void)
     ota_log_version();
     display_init();
     buzzer_init();
+    ir_sensor_init();
     cred_store_mount(); /* si falla, simplemente no habra credenciales -> AP */
     wifi_manager_init();
 

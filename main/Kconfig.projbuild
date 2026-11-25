@@ -47,4 +47,38 @@ menu "Rumba Ascensor - ThingsBoard + OTA"
             Pin al que va el + del zumbador (el - va a GND). Tiene que poder
             ser salida: en el ESP32, del 0 al 33.
 
+    config RUMBA_USE_IR
+        bool "Usar el sensor de obstaculos infrarrojo FC-51"
+        default y
+        help
+            Sensor frontal: mira si la cabina esta ocupada y si la salida
+            esta libre. Desactivado, no se toca su pin y nunca hay obstaculo.
+
+    config RUMBA_IR_GPIO
+        int "GPIO de la salida OUT del FC-51"
+        depends on RUMBA_USE_IR
+        default 27
+        range 0 39
+        help
+            Pin al que va OUT. Basta con que sea de entrada; en GPIO34-39 no
+            hay pull-up interno, asi que depende del de la placa del sensor.
+
+    config RUMBA_IR_ACTIVE_LOW
+        bool "OUT a nivel bajo con obstaculo"
+        depends on RUMBA_USE_IR
+        default y
+        help
+            Asi lo dice el texto del datasheet (y se enciende el LED verde).
+            Si el polimetro dice lo contrario (OUT alto con la mano delante),
+            desactivarlo.
+
+    config RUMBA_IR_TEST_BEEP
+        bool "Pitar en cada cambio del sensor (prueba)"
+        depends on RUMBA_USE_IR && RUMBA_USE_BUZZER
+        default y
+        help
+            Un pitido "aviso" cada vez que aparece o desaparece un obstaculo.
+            Sirve para probar el sensor por separado; con la maquina de
+            estados de la mision ya no hara falta.
+
 endmenu
