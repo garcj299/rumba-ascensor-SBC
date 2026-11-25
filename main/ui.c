@@ -33,3 +33,8 @@ void ui_show_ap(const char *ap_ssid)
 {
     SHOW(TITLE, "", "Sin WiFi. Red:", ap_ssid, "", "Abre en el movil", "192.168.4.1");
 }
+
+void ui_show_status(const char *state, const char *detail1, const char *detail2)
+{
+    SHOW(TITLE, "", "Estado:", state, "", detail1, detail2);
+}

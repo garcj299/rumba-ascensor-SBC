@@ -13,3 +13,7 @@ void ui_show_connected(const char *ssid);
 
 /* Sin WiFi: punto de acceso ap_ssid con el portal en http://192.168.4.1/. */
 void ui_show_ap(const char *ap_ssid);
+
+/* Pantalla de estado generica: el estado en grande (una linea) y hasta dos
+ * lineas de detalle (NULL = en blanco). */
+void ui_show_status(const char *state, const char *detail1, const char *detail2);

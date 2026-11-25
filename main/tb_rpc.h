@@ -6,6 +6,9 @@
  *   Respuesta:     POST /api/v1/<token>/rpc/7   {"result":"comprobando"}
  * La orden "checkFirmware" la manda el boton "Comprobar firmware" del dashboard
  * (RPC Button de dos vias) y lanza la misma comprobacion OTA que al arrancar.
+ * La orden "buzzer" la manda el boton "Probar zumbador": con params {} hace
+ * sonar todos los patrones del zumbador seguidos, mostrando cada uno en la
+ * OLED; con {"patron":"aviso"}, solo ese.
  */
 #pragma once
 

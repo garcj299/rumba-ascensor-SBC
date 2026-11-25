@@ -10,15 +10,20 @@
 #include "esp_http_client.h"
 #include "esp_log.h"
 
+#include "buzzer.h"
 #include "ota.h"
 #include "tb_http.h"
+#include "ui.h"
 
 #define RPC_CHECK_FIRMWARE "checkFirmware"
+#define RPC_BUZZER         "buzzer"
 #define POLL_TIMEOUT_MS    20000
 #define STR_(x) #x
 #define STR(x)  STR_(x)
 #define TB_RPC_POLL_URL    TB_API_URL "/rpc?timeout=" STR(POLL_TIMEOUT_MS)
 #define RETRY_DELAY_MS     5000
+/* Silencio entre patron y patron en la demo del zumbador. */
+#define DEMO_GAP_MS        800
 
 static const char *TAG = "TB_RPC";
 
@@ -97,6 +102,24 @@ static const char *json_value(const char *body, const char *key)
     return p;
 }
 
+/* Copia en out (de out_len bytes, con el '\0') el texto entre comillas que
+ * empieza en p. false si p no apunta a '"' o el texto no cabe. Sin escapes:
+ * los textos que se esperan son nombres sencillos. */
+static bool json_string(const char *p, char *out, size_t out_len)
+{
+    if (!p || *p != '"') {
+        return false;
+    }
+    p++;
+    const char *q = strchr(p, '"');
+    if (!q || (size_t)(q - p) >= out_len) {
+        return false;
+    }
+    memcpy(out, p, q - p);
+    out[q - p] = '\0';
+    return true;
+}
+
 /* Saca el id y el metodo de {"id":7,"method":"checkFirmware","params":{}}.
  * Devuelve false si falta alguno. */
 static bool parse_rpc(const char *body, long *id, char *method, size_t method_len)
@@ -111,18 +134,53 @@ static bool parse_rpc(const char *body, long *id, char *method, size_t method_le
         return false;
     }
 
-    p = json_value(body, "method");
-    if (!p || *p != '"') {
-        return false;
+    return json_string(json_value(body, "method"), method, method_len);
+}
+
+/* Hace sonar todos los patrones seguidos, mostrando en la OLED cual suena.
+ * Bloquea unos 6 s: mientras tanto no se escuchan otras ordenes. */
+static void buzzer_demo(void)
+{
+    char step[17];
+    for (int i = 0; i < BUZZER_COUNT; i++) {
+        snprintf(step, sizeof(step), "%d de %d", i + 1, BUZZER_COUNT);
+        ui_show_status("Prueba zumbador", buzzer_pattern_name(i), step);
+        buzzer_play(i);
+        vTaskDelay(pdMS_TO_TICKS(buzzer_pattern_duration_ms(i) + DEMO_GAP_MS));
     }
-    p++;
-    const char *q = strchr(p, '"');
-    if (!q || (size_t)(q - p) >= method_len) {
-        return false;
+    ui_show_status("Prueba zumbador", "Terminada", NULL);
+}
+
+/* Orden "buzzer":
+ *   - params {} (o sin patron): demo, todos los patrones seguidos. Es lo que
+ *     manda el boton "Probar zumbador" del dashboard.
+ *   - params {"patron":"aviso"} o "aviso": solo ese patron.
+ * Con un patron que no existe no contesta: el boton de ThingsBoard da error. */
+static void handle_buzzer(long id, const char *body)
+{
+    char name[16];
+    const char *p = json_value(body, "patron");
+    if (!p) {
+        p = json_value(body, "params");
+        if (!p || *p != '"') {
+            /* Se contesta antes: la demo dura mas que el timeout del boton. */
+            reply(id, "{\"result\":\"demo\"}");
+            buzzer_demo();
+            return;
+        }
     }
-    memcpy(method, p, q - p);
-    method[q - p] = '\0';
-    return true;
+    buzzer_pattern_t pattern;
+    if (!json_string(p, name, sizeof(name)) || !buzzer_pattern_parse(name, &pattern)) {
+        ESP_LOGW(TAG, "Orden buzzer sin un patron valido, se ignora: %s", body);
+        return;
+    }
+    const char *pattern_name = buzzer_pattern_name(pattern);
+    buzzer_play(pattern);
+    ui_show_status("Prueba zumbador", "Patron:", pattern_name);
+
+    char json[48];
+    snprintf(json, sizeof(json), "{\"result\":\"%s\"}", pattern_name);
+    reply(id, json);
 }
 
 static void tb_rpc_task(void *arg)
@@ -153,6 +211,10 @@ static void tb_rpc_task(void *arg)
             continue;
         }
         ESP_LOGI(TAG, "Orden %ld de ThingsBoard: %s", id, method);
+        if (strcmp(method, RPC_BUZZER) == 0) {
+            handle_buzzer(id, body);
+            continue;
+        }
         if (strcmp(method, RPC_CHECK_FIRMWARE) != 0) {
             /* Sin contestar: el boton de ThingsBoard lo muestra como error. */
             ESP_LOGW(TAG, "Metodo \"%s\" desconocido, se ignora", method);

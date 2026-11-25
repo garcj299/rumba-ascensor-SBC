@@ -726,6 +726,10 @@ CONFIG_TB_TOKEN="RcPWqA6MF3YMmHBszg3o"
 CONFIG_TB_PERIOD_S=5
 # default:
 CONFIG_RUMBA_USE_OLED=y
+# default:
+CONFIG_RUMBA_USE_BUZZER=y
+# default:
+CONFIG_RUMBA_BUZZER_GPIO=25
 # end of Rumba Ascensor - ThingsBoard + OTA
 
 #

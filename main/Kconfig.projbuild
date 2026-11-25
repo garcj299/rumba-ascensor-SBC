@@ -30,4 +30,21 @@ menu "Rumba Ascensor - ThingsBoard + OTA"
             Desactivado, no se toca el bus I2C. Activado y sin pantalla (o con
             un cable suelto), sale un aviso al arrancar y se sigue sin ella.
 
+    config RUMBA_USE_BUZZER
+        bool "Usar el zumbador"
+        default y
+        help
+            Avisos sonoros (patrones de pitidos) con el zumbador activo KEPO
+            KPMB-G2303L. Desactivado, no se toca su pin y no suena nada: util
+            para trabajar en silencio.
+
+    config RUMBA_BUZZER_GPIO
+        int "GPIO del zumbador"
+        depends on RUMBA_USE_BUZZER
+        default 25
+        range 0 33
+        help
+            Pin al que va el + del zumbador (el - va a GND). Tiene que poder
+            ser salida: en el ESP32, del 0 al 33.
+
 endmenu

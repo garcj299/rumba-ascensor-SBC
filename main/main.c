@@ -15,6 +15,9 @@
  * Pantalla (display.c, ui.c): muestra en cada momento si esta conectando,
  * conectado o en modo AP (y a que red conectarse).
  *
+ * Zumbador (buzzer.c, buzzer_pattern.c): avisos sonoros con patrones de
+ * pitidos, en su propia tarea. Se prueban con el RPC "buzzer" (tb_rpc.c).
+ *
  * Telemetria (telemetry.c, tb_http.c): cada modulo deja sus datos con
  * telemetry_set_*() y la tarea tb_http los envia todos juntos cada periodo.
  *
@@ -35,6 +38,7 @@
 #include "esp_log.h"
 #include "nvs_flash.h"
 
+#include "buzzer.h"
 #include "cred_store.h"
 #include "display.h"
 #include "ota.h"
@@ -78,6 +82,7 @@ void app_main(void)
     ota_init();
     ota_log_version();
     display_init();
+    buzzer_init();
     cred_store_mount(); /* si falla, simplemente no habra credenciales -> AP */
     wifi_manager_init();
 
