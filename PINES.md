@@ -20,6 +20,11 @@ con el potenciómetro). Se alimenta a 3V3 para que OUT no pase de 3,3 V.
 | GND | GND |
 | OUT | GPIO27 |
 
+Sin resistencias ni otros componentes: OUT va directo al GPIO (lo permite el
+datasheet). El firmware activa además el pull-up interno del GPIO27. Si la
+polaridad resultara ser la contraria (OUT alto con obstáculo), se cambia la
+opción `RUMBA_IR_ACTIVE_LOW` en menuconfig.
+
 ## Zumbador KEPO KPMB-G2303L
 
 Zumbador magnético activo: suena (tono continuo, ~400 Hz) mientras su entrada

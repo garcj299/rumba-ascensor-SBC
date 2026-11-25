@@ -268,6 +268,39 @@ Pulsar **Probar zumbador**: el botón no da error, suenan los cuatro
 patrones en orden con su nombre en la OLED, y en el log sale `Orden N de
 ThingsBoard: buzzer` → `BUZZER: Patron "aviso"` … `BUZZER: Patron "error"`.
 
+## Sensor de obstáculos (FC-51)
+
+Un solo FC-51 en el frontal del robot: mira si la cabina está ocupada antes de
+entrar y si la salida está libre al llegar. Conexiones en `PINES.md`.
+
+- **Su salida es digital:** obstáculo más cerca del umbral, o no. No mide
+  distancias. El umbral se ajusta con el potenciómetro (a la derecha, más
+  lejos) y depende del objeto: los oscuros y pequeños se detectan más cerca.
+- **Polaridad:** según el texto del datasheet, OUT a nivel bajo con obstáculo
+  (y LED verde encendido). El ejemplo de Arduino del mismo PDF dice lo
+  contrario; si el polímetro da OUT alto con la mano delante, desactivar
+  `RUMBA_IR_ACTIVE_LOW`.
+- **Antirrebote** (`main/ir_debounce.c`): la tarea `ir_sensor` lee el pin
+  cada 20 ms y un cambio solo cuenta si se repite en 3 lecturas seguidas
+  (60 ms). Con un objeto justo en el límite, el comparador del módulo puede
+  saltar varias veces.
+- En cada cambio: línea en el log (`IR: obstaculo` / `IR: libre`), clave
+  `obstaculo` (true/false) en la telemetría, enviada al momento, y un pitido
+  `aviso` si `RUMBA_IR_TEST_BEEP` está activado.
+- Los demás módulos preguntan con `ir_sensor_blocked()`.
+
+### Probarlo
+
+1. **Sin firmware**, solo VCC y GND: se enciende el LED rojo. Con la mano
+   delante, el verde. Ajustar el potenciómetro a la distancia de "cabina
+   ocupada".
+2. **Polímetro** entre OUT y GND: anotar el nivel con y sin la mano delante.
+3. **Con el firmware**, OUT en GPIO27: al arrancar sale `IR: FC-51 en GPIO27
+   (obstaculo = nivel bajo)` y el estado inicial. Con la mano delante, `IR:
+   obstaculo` y un pitido; al quitarla, `IR: libre` y otro pitido.
+4. En ThingsBoard, *Devices → Rumba-Ascensor → Latest telemetry*: la clave
+   `obstaculo` cambia a la vez.
+
 ## Verificación de la actualización
 
 El ESP32 informa a ThingsBoard por **telemetría**, con las claves que usa
@@ -321,7 +354,9 @@ ThingsBoard no contesta (en ese caso tampoco se podría informar).
   `http://` da 301 y el nodo falla). Ahora mismo ninguna regla de alarma la
   dispara.
 - En `idf.py menuconfig` el menú es *Rumba Ascensor - ThingsBoard + OTA*, con la
-  opciones `RUMBA_USE_OLED`, `RUMBA_USE_BUZZER` y `RUMBA_BUZZER_GPIO`.
+  opciones `RUMBA_USE_OLED`, `RUMBA_USE_BUZZER`, `RUMBA_BUZZER_GPIO`,
+  `RUMBA_USE_IR`, `RUMBA_IR_GPIO`, `RUMBA_IR_ACTIVE_LOW` y
+  `RUMBA_IR_TEST_BEEP`.
 
 ## Conexionado
 
@@ -342,13 +377,15 @@ I2C, sale el aviso `DISPLAY: La OLED no contesta en 0x3c` y se sigue sin ella.
 | `main/ui.c` | Pantallas de estado (conectando, conectado, modo AP y una genérica de estado) sobre `display.c` |
 | `main/buzzer.c` | Zumbador: tarea que reproduce los patrones; `buzzer_play()` no bloquea |
 | `main/buzzer_pattern.c` | Tabla de patrones del zumbador (pitidos y silencios en ms) y sus nombres |
+| `main/ir_sensor.c` | Sensor de obstáculos FC-51: tarea que lo lee cada 20 ms; cada cambio va al log y a la telemetría (`obstaculo`) |
+| `main/ir_debounce.c` | Antirrebote: un cambio cuenta tras 3 lecturas iguales seguidas |
 | `main/telemetry.c` | Tabla clave-valor de la telemetría y su JSON; la rellena cada módulo |
 | `main/tb_http.c` | Tarea que envía toda la telemetría y el periodo en uso a ThingsBoard por HTTP cada `periodo_s`, o al momento con `tb_http_send_now()` |
 | `main/tb_attr.c` | Tarea que lee el atributo compartido `periodo_s` y escucha sus cambios (long polling); lectura de atributos compartidos para la OTA |
 | `main/ota.c` | OTA: lee `fw_*`, descarga el firmware de ThingsBoard, lo instala en la otra ranura y reinicia; comprobación diaria a la `hora_ota`; informa a ThingsBoard de la versión y del estado de la actualización |
 | `main/time_sync.c` | Zona horaria de Madrid y hora por SNTP (`pool.ntp.org`) |
 | `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling): `checkFirmware` lanza la comprobación OTA y `buzzer` hace sonar un patrón |
-| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador) |
+| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador, sensor de obstáculos) |
 | `components/ssd1306` | Librería `nopnop2002/esp-idf-ssd1306` |
 | `partitions.csv` | Tabla de particiones OTA: `otadata`, `ota_0`, `ota_1` (1,8 MB) y SPIFFS `storage` (256 KB) |
 | `firmware.txt` | Versión del firmware (la que se compara con `fw_version`) y hora diaria de la comprobación OTA; se lee al compilar |
