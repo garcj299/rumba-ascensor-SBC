@@ -22,6 +22,11 @@
  * antirrebote en su propia tarea; cada cambio va a la telemetria
  * ("obstaculo") y al log.
  *
+ * Lector RFID RC522 (rfid.c, rfid_tags.c): las dos primeras etiquetas
+ * distintas se guardan en la NVS como EXTERIOR e INTERIOR; cada lectura va a
+ * la telemetria ("etiqueta", "uid"), a la OLED y al log. El RPC "rfidReset"
+ * las olvida.
+ *
  * Telemetria (telemetry.c, tb_http.c): cada modulo deja sus datos con
  * telemetry_set_*() y la tarea tb_http los envia todos juntos cada periodo.
  *
@@ -47,6 +52,7 @@
 #include "display.h"
 #include "ir_sensor.h"
 #include "ota.h"
+#include "rfid.h"
 #include "tb_attr.h"
 #include "tb_http.h"
 #include "tb_rpc.h"
@@ -89,6 +95,7 @@ void app_main(void)
     display_init();
     buzzer_init();
     ir_sensor_init();
+    rfid_init();
     cred_store_mount(); /* si falla, simplemente no habra credenciales -> AP */
     wifi_manager_init();
 

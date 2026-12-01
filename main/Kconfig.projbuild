@@ -81,4 +81,46 @@ menu "Rumba Ascensor - ThingsBoard + OTA"
             Sirve para probar el sensor por separado; con la maquina de
             estados de la mision ya no hara falta.
 
+    config RUMBA_USE_RFID
+        bool "Usar el lector RFID RC522"
+        default y
+        help
+            Lector de las etiquetas de las puertas del ascensor (13,56 MHz),
+            por SPI. Las dos primeras etiquetas distintas que lea quedan
+            guardadas en la NVS como EXTERIOR e INTERIOR; el RPC "rfidReset"
+            las olvida. Desactivado, no se toca el bus SPI.
+
+    config RUMBA_RFID_SCK_GPIO
+        int "GPIO de SCK del RC522"
+        depends on RUMBA_USE_RFID
+        default 18
+        range 0 33
+
+    config RUMBA_RFID_MISO_GPIO
+        int "GPIO de MISO del RC522"
+        depends on RUMBA_USE_RFID
+        default 19
+        range 0 39
+
+    config RUMBA_RFID_MOSI_GPIO
+        int "GPIO de MOSI del RC522"
+        depends on RUMBA_USE_RFID
+        default 23
+        range 0 33
+
+    config RUMBA_RFID_CS_GPIO
+        int "GPIO de SDA (CS) del RC522"
+        depends on RUMBA_USE_RFID
+        default 5
+        range 0 33
+
+    config RUMBA_RFID_RST_GPIO
+        int "GPIO de RST del RC522"
+        depends on RUMBA_USE_RFID
+        default 4
+        range -1 33
+        help
+            -1 si RST no esta conectado (la libreria hace un reset por
+            software).
+
 endmenu

@@ -1,0 +1,29 @@
+/*
+ * Lector RFID RC522 (MFRC522) por SPI, con la libreria abobija/rc522.
+ *
+ * Las dos primeras etiquetas distintas que se acerquen quedan guardadas en
+ * la NVS: la primera como EXTERIOR y la segunda como INTERIOR (ver
+ * rfid_tags.h). Siguen guardadas tras reiniciar o grabar otro firmware, hasta
+ * llamar a rfid_forget() (RPC "rfidReset").
+ *
+ * En cada lectura: UID y etiqueta en el log y en la OLED, claves "etiqueta" y
+ * "uid" en la telemetria (enviadas al momento) y un pitido: "entrada" si la
+ * acaba de aprender, "aviso" si la conoce y "error" si es desconocida. Con
+ * RUMBA_USE_RFID desactivado no hace nada.
+ */
+#pragma once
+
+#include "rfid_tags.h"
+
+/* Carga las etiquetas guardadas y arranca el lector. Una sola vez, al
+ * principio de app_main y despues de iniciar la NVS. Si el lector no
+ * responde, avisa en el log y se sigue sin el. */
+void rfid_init(void);
+
+/* La ultima etiqueta leida (DESCONOCIDA si aun no se ha leido ninguna). Se
+ * puede llamar desde cualquier tarea. */
+rfid_tag_t rfid_last_tag(void);
+
+/* Borra las dos etiquetas guardadas: las dos siguientes que se lean seran
+ * las nuevas EXTERIOR e INTERIOR. */
+void rfid_forget(void);

@@ -12,11 +12,13 @@
 
 #include "buzzer.h"
 #include "ota.h"
+#include "rfid.h"
 #include "tb_http.h"
 #include "ui.h"
 
 #define RPC_CHECK_FIRMWARE "checkFirmware"
 #define RPC_BUZZER         "buzzer"
+#define RPC_RFID_RESET     "rfidReset"
 #define POLL_TIMEOUT_MS    20000
 #define STR_(x) #x
 #define STR(x)  STR_(x)
@@ -213,6 +215,11 @@ static void tb_rpc_task(void *arg)
         ESP_LOGI(TAG, "Orden %ld de ThingsBoard: %s", id, method);
         if (strcmp(method, RPC_BUZZER) == 0) {
             handle_buzzer(id, body);
+            continue;
+        }
+        if (strcmp(method, RPC_RFID_RESET) == 0) {
+            rfid_forget();
+            reply(id, "{\"result\":\"etiquetas olvidadas\"}");
             continue;
         }
         if (strcmp(method, RPC_CHECK_FIRMWARE) != 0) {
