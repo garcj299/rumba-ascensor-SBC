@@ -738,6 +738,18 @@ CONFIG_RUMBA_IR_GPIO=27
 CONFIG_RUMBA_IR_ACTIVE_LOW=y
 # default:
 CONFIG_RUMBA_IR_TEST_BEEP=y
+# default:
+CONFIG_RUMBA_USE_RFID=y
+# default:
+CONFIG_RUMBA_RFID_SCK_GPIO=18
+# default:
+CONFIG_RUMBA_RFID_MISO_GPIO=19
+# default:
+CONFIG_RUMBA_RFID_MOSI_GPIO=23
+# default:
+CONFIG_RUMBA_RFID_CS_GPIO=5
+# default:
+CONFIG_RUMBA_RFID_RST_GPIO=4
 # end of Rumba Ascensor - ThingsBoard + OTA
 
 #
@@ -3503,6 +3515,13 @@ CONFIG_WL_SECTOR_SIZE_4096=y
 # default:
 CONFIG_WL_SECTOR_SIZE=4096
 # end of Wear Levelling
+
+#
+# RC522
+#
+# default:
+CONFIG_RC522_PREVENT_SECTOR_TRAILER_WRITE=y
+# end of RC522
 # end of Component config
 
 # default:
