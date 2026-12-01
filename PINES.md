@@ -57,4 +57,17 @@ Classic 1K, Ultralight, NTAG213/215/216); las de 125 kHz no sirven.
 GPIO5 es un pin de arranque (strapping) del ESP32. Como CS no molesta, porque
 el lector no lo fuerza durante el arranque.
 
+Los pines se cambian en menuconfig (`RUMBA_RFID_*_GPIO`). El bus es VSPI
+(`SPI3_HOST`) y lo inicia la librería.
+
+### Etiquetas (13,56 MHz)
+
+| Etiqueta | Dónde va | UID |
+| --- | --- | --- |
+| `EXTERIOR` | Puerta exterior del ascensor | `A3:84:43:80` |
+| `INTERIOR` | Dentro de la cabina | `F3:E0:45:80` |
+
+Las aprende el firmware solo: la primera que lee es la exterior y la
+segunda la interior (ver el README).
+
 Datasheets en `docs/datasheets/`.

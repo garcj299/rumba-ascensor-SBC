@@ -199,7 +199,7 @@ está escuchando cuando se pulsa, se pierde (que es lo que se quiere para
    `ota_check_and_update()`, la misma comprobación que al arrancar. Contesta
    antes porque, si hay versión nueva, el ESP32 reinicia sin volver, y la
    descarga tarda más que los 10 s del botón. El resultado sale en el log.
-3. Un método que no es `checkFirmware` ni `buzzer`: no contesta (el botón lo
+3. Un método que no es `checkFirmware`, `buzzer` ni `rfidReset`: no contesta (el botón lo
    muestra como error) y lo apunta en el log.
 4. Si cae la red o TB contesta otra cosa, espera 5 s y vuelve a escuchar.
 5. Con el mutex de `ota_check_and_update()`, una pulsación durante la
@@ -301,6 +301,55 @@ entrar y si la salida está libre al llegar. Conexiones en `PINES.md`.
 4. En ThingsBoard, *Devices → Rumba-Ascensor → Latest telemetry*: la clave
    `obstaculo` cambia a la vez.
 
+## Lector RFID (RC522) y etiquetas de las puertas
+
+Un lector RC522 (MFRC522, 13,56 MHz) por SPI lee dos etiquetas pegadas en el
+ascensor: la de la **puerta exterior** (el robot ha llegado al ascensor) y la
+del **interior de la cabina** (el robot ya está dentro). Conexiones en
+`PINES.md`. Se usa la librería
+[`abobija/rc522`](https://components.espressif.com/components/abobija/rc522)
+4.0.1 (Apache-2.0), declarada en `main/idf_component.yml`: se descarga sola
+en `managed_components/` al compilar. Compila con ESP-IDF v6.1.
+
+- **Las etiquetas se aprenden solas** (`main/rfid_tags.c`): mientras falte
+  alguna, la primera etiqueta distinta que se lea queda guardada como
+  `EXTERIOR` y la segunda como `INTERIOR`. Con las dos guardadas, cualquier
+  otra es `DESCONOCIDA`.
+- **Se guardan en la NVS** (espacio `rfid`, claves `ext` e `int`): siguen ahí
+  tras reiniciar o grabar otro firmware. Solo se borran con el RPC
+  `rfidReset` (sin botón en el dashboard) o borrando la flash entera
+  (`idf.py erase-flash`).
+- **Etiquetas guardadas ahora:**
+
+  | Etiqueta | UID |
+  | --- | --- |
+  | `EXTERIOR` | `A3:84:43:80` |
+  | `INTERIOR` | `F3:E0:45:80` |
+
+- En cada lectura (`main/rfid.c`): línea en el log (`RFID: UID A3:84:43:80
+  -> EXTERIOR`), las claves `etiqueta` y `uid` en la telemetría, enviadas al
+  momento, la etiqueta y su UID en la OLED, y un pitido: `entrada` si la
+  acaba de guardar, `aviso` si ya la conocía y `error` si es desconocida.
+- El callback de la librería solo copia el UID a una cola; el trabajo
+  (NVS, log, pantalla, telemetría) lo hace la tarea `rfid`. Los demás
+  módulos preguntan con `rfid_last_tag()`.
+- Si el lector no responde al arrancar, sale `RFID: No se pudo arrancar el
+  RC522` y se sigue sin él. `RUMBA_USE_RFID` (menuconfig) lo desactiva, y
+  `RUMBA_RFID_*_GPIO` cambian los pines.
+
+### Probarlo
+
+1. Al arrancar, el log dice qué etiquetas hay guardadas: `RFID: Etiqueta
+   EXTERIOR guardada: A3:84:43:80`, o `sin guardar` si falta.
+2. Acercar una etiqueta a menos de 3-5 cm del lector. Una ya guardada: un
+   pitido y `Etiqueta leida` en la OLED. Una nueva con algún hueco libre:
+   dos pitidos y `Guardada`. Una tercera: pitido largo y `DESCONOCIDA`.
+3. En ThingsBoard, *Latest telemetry*: `etiqueta` y `uid` de la última
+   lectura.
+4. Para volver a aprenderlas: mandar el RPC `rfidReset` (p. ej. desde
+   *Device → RPC*, o un RPC Button temporal con método `rfidReset` y params
+   `{}`) y acercar primero la exterior y después la interior.
+
 ## Verificación de la actualización
 
 El ESP32 informa a ThingsBoard por **telemetría**, con las claves que usa
@@ -355,8 +404,9 @@ ThingsBoard no contesta (en ese caso tampoco se podría informar).
   dispara.
 - En `idf.py menuconfig` el menú es *Rumba Ascensor - ThingsBoard + OTA*, con la
   opciones `RUMBA_USE_OLED`, `RUMBA_USE_BUZZER`, `RUMBA_BUZZER_GPIO`,
-  `RUMBA_USE_IR`, `RUMBA_IR_GPIO`, `RUMBA_IR_ACTIVE_LOW` y
-  `RUMBA_IR_TEST_BEEP`.
+  `RUMBA_USE_IR`, `RUMBA_IR_GPIO`, `RUMBA_IR_ACTIVE_LOW`,
+  `RUMBA_IR_TEST_BEEP`, `RUMBA_USE_RFID` y los pines del lector
+  (`RUMBA_RFID_SCK_GPIO`, `_MISO_`, `_MOSI_`, `_CS_` y `_RST_`).
 
 ## Conexionado
 
@@ -379,13 +429,16 @@ I2C, sale el aviso `DISPLAY: La OLED no contesta en 0x3c` y se sigue sin ella.
 | `main/buzzer_pattern.c` | Tabla de patrones del zumbador (pitidos y silencios en ms) y sus nombres |
 | `main/ir_sensor.c` | Sensor de obstáculos FC-51: tarea que lo lee cada 20 ms; cada cambio va al log y a la telemetría (`obstaculo`) |
 | `main/ir_debounce.c` | Antirrebote: un cambio cuenta tras 3 lecturas iguales seguidas |
+| `main/rfid.c` | Lector RC522 (librería `abobija/rc522`): tarea que recibe cada UID leído, lo identifica, guarda las etiquetas nuevas en la NVS y lo manda al log, la OLED y la telemetría (`etiqueta`, `uid`) |
+| `main/rfid_tags.c` | Las dos etiquetas (EXTERIOR, INTERIOR): las aprende, reconoce un UID y lo pasa a texto |
+| `main/idf_component.yml` | Componentes del registro de Espressif (`abobija/rc522`) |
 | `main/telemetry.c` | Tabla clave-valor de la telemetría y su JSON; la rellena cada módulo |
 | `main/tb_http.c` | Tarea que envía toda la telemetría y el periodo en uso a ThingsBoard por HTTP cada `periodo_s`, o al momento con `tb_http_send_now()` |
 | `main/tb_attr.c` | Tarea que lee el atributo compartido `periodo_s` y escucha sus cambios (long polling); lectura de atributos compartidos para la OTA |
 | `main/ota.c` | OTA: lee `fw_*`, descarga el firmware de ThingsBoard, lo instala en la otra ranura y reinicia; comprobación diaria a la `hora_ota`; informa a ThingsBoard de la versión y del estado de la actualización |
 | `main/time_sync.c` | Zona horaria de Madrid y hora por SNTP (`pool.ntp.org`) |
-| `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling): `checkFirmware` lanza la comprobación OTA y `buzzer` hace sonar un patrón |
-| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador, sensor de obstáculos) |
+| `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling): `checkFirmware` lanza la comprobación OTA, `buzzer` hace sonar un patrón y `rfidReset` olvida las etiquetas |
+| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador, sensor de obstáculos, lector RFID) |
 | `components/ssd1306` | Librería `nopnop2002/esp-idf-ssd1306` |
 | `partitions.csv` | Tabla de particiones OTA: `otadata`, `ota_0`, `ota_1` (1,8 MB) y SPIFFS `storage` (256 KB) |
 | `firmware.txt` | Versión del firmware (la que se compara con `fw_version`) y hora diaria de la comprobación OTA; se lee al compilar |
