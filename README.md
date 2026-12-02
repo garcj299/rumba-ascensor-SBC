@@ -202,8 +202,8 @@ está escuchando cuando se pulsa, se pierde (que es lo que se quiere para
    `ota_check_and_update()`, la misma comprobación que al arrancar. Contesta
    antes porque, si hay versión nueva, el ESP32 reinicia sin volver, y la
    descarga tarda más que los 10 s del botón. El resultado sale en el log.
-3. Un método que no es `checkFirmware`, `buzzer`, `rfidReset`, `mision`,
-   `pausa` ni `cancelar`: no contesta (el botón lo
+3. Un método que no es `checkFirmware`, `buzzer`, `rfidReset`, `iniciar`,
+   `irPiso`, `pausa` ni `cancelar`: no contesta (el botón lo
    muestra como error) y lo apunta en el log.
 4. Si cae la red o TB contesta otra cosa, espera 5 s y vuelve a escuchar.
 5. Con el mutex de `ota_check_and_update()`, una pulsación durante la
@@ -358,41 +358,58 @@ en `managed_components/` al compilar. Compila con ESP-IDF v6.1.
 
 El robot no tiene motores: los desplazamientos los hace una persona, y las
 etiquetas y el FC-51 confirman dónde está. El ascensor no se toca ni existe:
-la llamada, la solicitud de destino y la llegada son mensajes de Telegram.
-La lógica está en `main/mission_fsm.c` (sin dependencias del ESP32, probada
-en el PC) y `main/mission.c` la mueve cada 50 ms con las lecturas del FC-51
-y del lector.
+la llamada, la solicitud de destino y la llegada son mensajes de Telegram, y
+el piso en el que está el robot lo lleva el propio firmware (ver "Tener en
+cuenta"). La lógica está en `main/mission_fsm.c` (sin dependencias del
+ESP32, probada en el PC) y `main/mission.c` la mueve cada 50 ms con las
+lecturas del FC-51 y del lector.
+
+Al encender, el robot está **`INACTIVO`**: no sabe en qué piso está.
+**Iniciar misión** lo deja en `REPOSO` en el bajo (piso 0). Desde ahí, cada
+orden **Ir a piso N** hace un viaje completo hasta el piso N y lo deja otra
+vez en `REPOSO`, ya en ese piso, listo para el siguiente. El viaje dura
+2,5 s (`RUMBA_MISSION_FLOOR_MS`) por cada piso de diferencia, subiendo o
+bajando: del 0 al 3, 7,5 s; del 3 al 1, 5 s.
 
 | Estado | Espera | Pasa a |
 | --- | --- | --- |
-| `REPOSO` | La orden `mision` desde el dashboard | `HACIA_ASCENSOR` |
+| `INACTIVO` | La orden `iniciar` | `REPOSO` (piso 0) |
+| `REPOSO` | La orden `irPiso` con un piso distinto del actual. Otro `iniciar` lo devuelve al piso 0 | `HACIA_ASCENSOR` |
 | `HACIA_ASCENSOR` | La etiqueta **EXTERIOR** | `EN_PUERTA` |
 | `EN_PUERTA` | FC-51 bloqueado (= puerta cerrada). Entonces **llama al ascensor** | `ESPERANDO_ASCENSOR` |
 | `ESPERANDO_ASCENSOR` | FC-51 libre (= la puerta se ha abierto) | `INSPECCION` |
 | `INSPECCION` | FC-51 libre 6 s seguidos: cabina vacía. Si ve algo, cabina ocupada | `ENTRANDO` / `CABINA_OCUPADA` |
 | `CABINA_OCUPADA` | 30 s, y vuelve a la puerta a llamar otra vez | `EN_PUERTA` |
 | `ENTRANDO` | La etiqueta **INTERIOR**. Entonces manda la **solicitud de destino** | `VIAJANDO` |
-| `VIAJANDO` | 10 s de viaje simulado; luego el ascensor **avisa de que ha llegado** y abre | `SALIDA` |
+| `VIAJANDO` | 2,5 s por piso de viaje simulado; luego el ascensor **avisa de que ha llegado** y el piso actual pasa a ser el destino | `ESPERANDO_APERTURA` |
+| `ESPERANDO_APERTURA` | La puerta cerrada (FC-51 bloqueado, al llegar o después) y luego abierta (libre). Un FC-51 libre sin haberla visto cerrada no cuenta | `SALIDA` |
 | `SALIDA` | La etiqueta **EXTERIOR** (= fuera, en el piso destino). Si el FC-51 ve algo, hay alguien en la salida | `REPOSO` / `OBSTACULO_SALIDA` |
 | `OBSTACULO_SALIDA` | FC-51 libre. Mientras tanto pita `obstaculo` cada 2 s | `SALIDA` |
 
-- **Tiempo máximo:** los estados que esperan algo de fuera (`HACIA_ASCENSOR`,
-  `EN_PUERTA`, `ESPERANDO_ASCENSOR`, `ENTRANDO`, `SALIDA` y
-  `OBSTACULO_SALIDA`) se abortan a los 60 s: vuelta a `REPOSO` con pitido
-  `error`.
-- **Tiempos** en menuconfig: `RUMBA_MISSION_INSPECT_S` (6),
-  `RUMBA_MISSION_RETRY_S` (30), `RUMBA_MISSION_TRAVEL_S` (10) y
-  `RUMBA_MISSION_TIMEOUT_S` (60).
-- **Pitidos:** `aviso` al iniciar, pausar, reanudar, cancelar y terminar;
-  `error` con la cabina ocupada y al abortar; `entrada` al leer la etiqueta
-  interior; `obstaculo` con alguien en la salida.
-- **Pausa:** congela la misión (no mira el FC-51 ni las etiquetas y los
-  tiempos se paran) hasta reanudarla. Cancelar funciona también en pausa.
+- **Pisos:** de 0 (el bajo) a `RUMBA_MISSION_MAX_FLOOR` (9), sin sótanos.
+  `irPiso` se rechaza sin `iniciar` antes, con un viaje en curso, fuera de
+  rango o al piso en el que ya está.
+- **Tiempo máximo:** los estados que esperan algo de fuera
+  (`HACIA_ASCENSOR`, `EN_PUERTA`, `ESPERANDO_ASCENSOR`, `ENTRANDO`,
+  `ESPERANDO_APERTURA`, `SALIDA` y `OBSTACULO_SALIDA`) se abortan a los
+  60 s: vuelta a `REPOSO` con pitido `error`.
+- **Cancelar o abortar** deja el robot en `REPOSO` con el último piso
+  conocido: el de salida si aún no había llegado, el destino si ya había
+  llegado (fin de `VIAJANDO`).
+- **Opciones** en menuconfig: `RUMBA_MISSION_INSPECT_S` (6),
+  `RUMBA_MISSION_RETRY_S` (30), `RUMBA_MISSION_FLOOR_MS` (2500),
+  `RUMBA_MISSION_TIMEOUT_S` (60) y `RUMBA_MISSION_MAX_FLOOR` (9).
+- **Pitidos:** `aviso` al iniciar, al empezar un viaje, al pausar, reanudar,
+  cancelar y terminar; `error` con la cabina ocupada y al abortar; `entrada`
+  al leer la etiqueta interior; `obstaculo` con alguien en la salida.
+- **Pausa:** congela el viaje (no mira el FC-51 ni las etiquetas y los
+  tiempos se paran) hasta reanudarlo. Cancelar funciona también en pausa.
 - Las lecturas de etiquetas que no tocan en ese estado se ignoran.
-- **En cada cambio de estado:** aviso a Telegram, clave `estado` en la
-  telemetría (enviada al momento), pantalla en la OLED (estado y piso
-  destino) y línea en el log (`MISION: ...`). Además, `piso_destino` al
-  iniciar y `pausada` (true/false).
+- **En cada cambio de estado:** aviso a Telegram, claves `estado` y
+  `piso_actual` en la telemetría (enviadas al momento), pantalla en la OLED
+  (estado y `Piso 0 -> 3` durante el viaje, `Piso 3` en reposo) y línea en
+  el log (`MISION: ...`). Además, `piso_destino` al empezar cada viaje y
+  `pausada` (true/false).
 
 ### Avisos a Telegram
 
@@ -400,31 +417,34 @@ Cada aviso sale **una sola vez** como telemetría suelta, `{"mensaje":"..."}`
 (`main/notify.c`, con su cola y su tarea), y una rule chain de ThingsBoard lo
 reenvía a Telegram. No va en la tabla de telemetría porque esa se envía
 entera cada `periodo_s` y el aviso saldría repetido. Quedan además guardados
-como serie temporal: un widget *Timeseries table* con la clave `mensaje` hace
-de registro de la misión en el dashboard.
+como serie temporal: el último se ve en la tarjeta del dashboard.
 
-Un aviso por estado, más uno por cada comunicación con el ascensor:
+Un aviso por estado, más uno por cada comunicación con el ascensor. Iniciar
+y un viaje del 0 al 3:
 
 ```
-HACIA_ASCENSOR: misión iniciada, destino piso 3. Yendo al ascensor.
+REPOSO: robot iniciado en el piso 0 (bajo). Esperando a que le digan a qué piso ir.
+HACIA_ASCENSOR: viaje del piso 0 al 3. Yendo al ascensor.
 EN_PUERTA: en la puerta del ascensor (etiqueta exterior). Esperando a que la puerta esté cerrada para llamarlo.
-Robot → ascensor: petición de ascensor, el robot espera en la puerta.
+Robot → ascensor: petición de ascensor en el piso 0, el robot espera en la puerta.
 ESPERANDO_ASCENSOR: ascensor llamado, esperando a que abra la puerta.
 INSPECCION: puerta abierta, comprobando que la cabina esté libre (6 s).
 CABINA_OCUPADA: cabina ocupada, reintentando en 30 s.
 ENTRANDO: cabina libre, entrando en el ascensor.
 Robot → ascensor: solicitud de destino, piso 3.
-VIAJANDO: dentro de la cabina (etiqueta interior). Viajando al piso 3...
+VIAJANDO: dentro de la cabina (etiqueta interior). Subiendo del piso 0 al 3 (3 pisos, 7,5 s)...
 Ascensor → robot: he llegado al piso 3, abriendo puertas.
-SALIDA: saliendo de la cabina en el piso 3.
+ESPERANDO_APERTURA: en el piso 3, esperando a que se abra la puerta de la cabina.
+SALIDA: puerta abierta, saliendo de la cabina en el piso 3.
 OBSTACULO_SALIDA: hay alguien en la salida, esperando a que se aparte.
 SALIDA: salida despejada, saliendo de la cabina.
-REPOSO: misión completada en el piso 3.
+REPOSO: viaje completado, el robot está en el piso 3.
 ```
 
-Y también `REPOSO: misión cancelada desde el dashboard.`, `REPOSO: misión
-abortada, 60 s sin avanzar en ESPERANDO_ASCENSOR.`, `Misión pausada en
-VIAJANDO.` y `Misión reanudada en VIAJANDO.`
+Y también `REPOSO: posición reiniciada, el robot está en el piso 0 (bajo).`,
+`REPOSO: viaje cancelado desde el dashboard en VIAJANDO. Piso actual: 0.`,
+`REPOSO: viaje abortado, 60 s sin avanzar en ESPERANDO_APERTURA. Piso
+actual: 3.`, `Viaje pausado en VIAJANDO.` y `Viaje reanudado en VIAJANDO.`
 
 ### En ThingsBoard
 
@@ -441,41 +461,101 @@ VIAJANDO.` y `Misión reanudada en VIAJANDO.`
    http://eu.thingsboard.cloud/api/v1/<token>/telemetry -H "Content-Type:
    application/json" -d '{"mensaje":"prueba"}'` tiene que llegar a
    Telegram.
-2. **Botones** en el dashboard **Rumba Ascensor**, como RPC Button (ver "OTA
-   bajo demanda"), con *RPC request timeout* `5000`:
+2. **Una sola tarjeta** en el dashboard **Rumba Ascensor**: una
+   *Markdown/HTML Card* con el device como origen de datos y las claves
+   `estado`, `piso_actual`, `piso_destino`, `pausada` y `mensaje`. Texto
+   (`<br>` para los saltos de línea):
 
-   | Botón | *RPC method* | *RPC method params* |
-   | --- | --- | --- |
-   | Iniciar misión | `mision` | `{"piso":3}` |
-   | Pausar / Reanudar | `pausa` | `{}` |
-   | Cancelar misión | `cancelar` | `{}` |
+   ```markdown
+   ### Rumba Ascensor
+   **Estado:** ${estado}<br>
+   **Piso actual:** ${piso_actual:0}<br>
+   **Piso destino:** ${piso_destino:0}<br>
+   **Pausado:** ${pausada}<br>
+   **Último aviso:** ${mensaje}
+   ```
 
-   El piso va en los params del botón: para otro piso, se editan (o un botón
-   por piso). El ESP32 contesta siempre con lo que ha hecho: `iniciada`,
-   `rechazada: ya hay una mision en curso`, `falta el piso...`, `pausada`,
-   `reanudada`, `cancelada` o `no hay mision en curso`. El RPC Button no
-   enseña ese texto (solo éxito o error): lo que ha pasado se ve en `estado`
-   y en Telegram.
-3. Para ver el estado: un widget con las claves `estado`, `piso_destino` y
-   `pausada`.
+   El título propio del widget se quita (pestaña *Widget card*): el texto ya
+   lleva uno, y con los dos se pisan con los botones.
+3. **Órdenes:** botones en la barra del título de la tarjeta. En el editor
+   del widget, modo **Advanced** → pestaña **Actions** → **+**, con *Action
+   source* `Widget header button` y *Type* `Custom action`:
+
+   | Botón | Icono | `method` | `params` |
+   | --- | --- | --- | --- |
+   | Iniciar misión | `power_settings_new` | `iniciar` | `{}` |
+   | Ir a piso | `swap_vert` | `irPiso` | `{ piso: N }`, preguntado al pulsar |
+   | Pausar / Reanudar | `pause` | `pausa` | `{}` |
+   | Cancelar viaje | `stop` | `cancelar` | `{}` |
+
+   Código de **Ir a piso** (va dentro de la función que ya trae el editor):
+
+   ```js
+   const respuesta = prompt('¿A qué piso? (0-9)');
+   if (respuesta === null || respuesta.trim() === '') {
+     return;
+   }
+   const id = entityId ? entityId.id : 'PEGA_AQUI_EL_ID_DEL_DEVICE';
+   widgetContext.http.post('/api/plugins/rpc/twoway/' + id, {
+     method: 'irPiso',
+     params: { piso: parseInt(respuesta, 10) },
+     timeout: 5000
+   }).subscribe(
+     r => widgetContext.showSuccessToast('ESP32: ' + (r && r.result ? r.result : JSON.stringify(r)), 3000),
+     e => widgetContext.showErrorToast('Sin respuesta del ESP32 (' + e.status + ')')
+   );
+   ```
+
+   Los otros tres, igual pero sin las cuatro primeras líneas, con su
+   `method` y `params: {}`. `entityId` es el device de la tarjeta; si no
+   llega (aviso con 400 o 404), se pega el ID del device (*Dispositivos* →
+   el device → *Copiar ID del dispositivo*). El aviso enseña lo que contesta
+   el ESP32: `iniciado en el piso 0`, `viaje al piso N iniciado`,
+   `rechazada: primero Iniciar mision`, `rechazada: hay un viaje en curso`,
+   `rechazada: el piso va de 0 a 9`, `rechazada: ya esta en el piso N`,
+   `falta el piso...`, `pausado`, `reanudado`, `cancelado` o `no hay viaje en
+   curso`. Un 408 es que el ESP32 no ha contestado a tiempo.
+4. Tras un reinicio, `estado` vuelve a `INACTIVO`, pero `piso_actual` y
+   `piso_destino` siguen enseñando el último valor que recibió ThingsBoard
+   hasta el siguiente **Iniciar misión**.
 
 ### Probarlo
 
 Con las dos etiquetas guardadas y la mano (o una cartulina) como "puerta"
 delante del FC-51:
 
-1. **Iniciar misión** → aviso `HACIA_ASCENSOR` y un pitido.
-2. Acercar la etiqueta **exterior** → `EN_PUERTA`. Con la mano delante del
+1. **Ir a piso** antes de nada → `rechazada: primero Iniciar mision`.
+   **Iniciar misión** → `REPOSO: robot iniciado en el piso 0` y un pitido.
+2. **Ir a piso** → `3` → `HACIA_ASCENSOR` y un pitido. Con `0`, `rechazada:
+   ya esta en el piso 0`; con `12`, `rechazada: el piso va de 0 a 9`.
+3. Acercar la etiqueta **exterior** → `EN_PUERTA`. Con la mano delante del
    FC-51 (puerta cerrada): petición de ascensor y `ESPERANDO_ASCENSOR`.
-3. Quitar la mano (se abre la puerta) → `INSPECCION`. Para probar la cabina
+4. Quitar la mano (se abre la puerta) → `INSPECCION`. Para probar la cabina
    ocupada, poner la mano antes de 6 s: `CABINA_OCUPADA`, pitido largo y, a
    los 30 s, vuelta a `EN_PUERTA`. Si no, a los 6 s, `ENTRANDO`.
-4. Acercar la etiqueta **interior** → solicitud de destino, `VIAJANDO` y dos
-   pitidos. A los 10 s: "he llegado..." y `SALIDA`.
-5. Mano delante → `OBSTACULO_SALIDA`, pitidos rápidos cada 2 s; quitarla →
-   `SALIDA`. Acercar la **exterior** → `REPOSO: misión completada`.
-6. Sin hacer nada en un estado que espera, a los 60 s: `REPOSO: misión
-   abortada...` y pitido largo.
+5. Acercar la etiqueta **interior** → solicitud de destino, `VIAJANDO` y dos
+   pitidos. Poner la mano delante (la puerta de la cabina, cerrada durante el
+   viaje). A los 7,5 s: "he llegado al piso 3", `ESPERANDO_APERTURA` y
+   `piso_actual` = 3.
+6. Quitar la mano (se abre la puerta) → `SALIDA`. Si al llegar no había mano,
+   no sale: hay que taparlo y destaparlo.
+7. Mano delante → `OBSTACULO_SALIDA`, pitidos rápidos cada 2 s; quitarla →
+   `SALIDA`. Acercar la **exterior** → `REPOSO: viaje completado, el robot
+   está en el piso 3`.
+8. **Ir a piso** → `1`: el mismo recorrido, ahora `Bajando del piso 3 al 1
+   (2 pisos, 5 s)`.
+9. Sin hacer nada en un estado que espera, a los 60 s: `REPOSO: viaje
+   abortado...` y pitido largo.
+
+### Tener en cuenta en un proyecto real
+
+- **La comunicación con el ascensor no se simula.** Aquí la llamada, la
+  solicitud de destino y la llegada son solo avisos de Telegram, el viaje
+  dura un tiempo fijo por piso y el piso en el que está el robot lo lleva el
+  propio firmware: empieza en el bajo con **Iniciar misión** y pasa a ser el
+  destino al llegar. En un proyecto real habría que mandar de verdad las
+  órdenes al ascensor y que el robot supiera en qué piso está realmente, en
+  lugar de suponerlo.
 
 ## Verificación de la actualización
 
@@ -534,8 +614,8 @@ ThingsBoard no contesta (en ese caso tampoco se podría informar).
   opciones `RUMBA_USE_OLED`, `RUMBA_USE_BUZZER`, `RUMBA_BUZZER_GPIO`,
   `RUMBA_USE_IR`, `RUMBA_IR_GPIO`, `RUMBA_IR_ACTIVE_LOW`, `RUMBA_USE_RFID`,
   los pines del lector (`RUMBA_RFID_SCK_GPIO`, `_MISO_`, `_MOSI_`, `_CS_` y
-  `_RST_`) y los tiempos de la misión (`RUMBA_MISSION_INSPECT_S`,
-  `_RETRY_S`, `_TRAVEL_S` y `_TIMEOUT_S`).
+  `_RST_`) y las opciones de la misión (`RUMBA_MISSION_INSPECT_S`,
+  `_RETRY_S`, `_FLOOR_MS`, `_TIMEOUT_S` y `_MAX_FLOOR`).
 
 ## Conexionado
 
@@ -561,7 +641,7 @@ I2C, sale el aviso `DISPLAY: La OLED no contesta en 0x3c` y se sigue sin ella.
 | `main/rfid.c` | Lector RC522 (librería `abobija/rc522`): tarea que recibe cada UID leído, lo identifica, guarda las etiquetas nuevas en la NVS y lo manda al log, la OLED y la telemetría (`etiqueta`, `uid`) |
 | `main/rfid_tags.c` | Las dos etiquetas (EXTERIOR, INTERIOR): las aprende, reconoce un UID y lo pasa a texto |
 | `main/idf_component.yml` | Componentes del registro de Espressif (`abobija/rc522`) |
-| `main/mission.c` | Tarea de la misión: cada 50 ms pasa el FC-51 y las etiquetas a la máquina de estados y hace lo que diga (avisos, telemetría `estado`, OLED, pitidos); órdenes `mision`, `pausa` y `cancelar` |
+| `main/mission.c` | Tarea de la misión: cada 50 ms pasa el FC-51 y las etiquetas a la máquina de estados y hace lo que diga (avisos, telemetría `estado` y `piso_actual`, OLED, pitidos); órdenes `iniciar`, `irPiso`, `pausa` y `cancelar` |
 | `main/mission_fsm.c` | Máquina de estados de la misión y textos de sus avisos, sin dependencias del ESP32 |
 | `main/notify.c` | Avisos a Telegram: cola y tarea que los envía uno a uno como `{"mensaje":"..."}` |
 | `main/telemetry.c` | Tabla clave-valor de la telemetría y su JSON; la rellena cada módulo |
@@ -569,8 +649,8 @@ I2C, sale el aviso `DISPLAY: La OLED no contesta en 0x3c` y se sigue sin ella.
 | `main/tb_attr.c` | Tarea que lee el atributo compartido `periodo_s` y escucha sus cambios (long polling); lectura de atributos compartidos para la OTA |
 | `main/ota.c` | OTA: lee `fw_*`, descarga el firmware de ThingsBoard, lo instala en la otra ranura y reinicia; comprobación diaria a la `hora_ota`; informa a ThingsBoard de la versión y del estado de la actualización |
 | `main/time_sync.c` | Zona horaria de Madrid y hora por SNTP (`pool.ntp.org`) |
-| `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling): `checkFirmware` lanza la comprobación OTA, `buzzer` hace sonar un patrón, `rfidReset` olvida las etiquetas y `mision`, `pausa` y `cancelar` mandan en la misión |
-| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador, sensor de obstáculos, lector RFID, tiempos de la misión) |
+| `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling): `checkFirmware` lanza la comprobación OTA, `buzzer` hace sonar un patrón, `rfidReset` olvida las etiquetas e `iniciar`, `irPiso`, `pausa` y `cancelar` mandan en la misión |
+| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador, sensor de obstáculos, lector RFID, tiempos y pisos de la misión) |
 | `components/ssd1306` | Librería `nopnop2002/esp-idf-ssd1306` |
 | `partitions.csv` | Tabla de particiones OTA: `otadata`, `ota_0`, `ota_1` (1,8 MB) y SPIFFS `storage` (256 KB) |
 | `firmware.txt` | Versión del firmware (la que se compara con `fw_version`) y hora diaria de la comprobación OTA; se lee al compilar |
