@@ -28,9 +28,10 @@
  * las olvida.
  *
  * Mision (mission.c, mission_fsm.c): maquina de estados que lleva al robot
- * por el ascensor con el FC-51 y las etiquetas. Se ordena desde el dashboard
- * (RPC "mision", "pausa", "cancelar") y cada cambio de estado sale como aviso
- * a Telegram (notify.c, a traves de una rule chain de ThingsBoard).
+ * por el ascensor de piso en piso con el FC-51 y las etiquetas. Se ordena
+ * desde el dashboard (RPC "iniciar", "irPiso", "pausa", "cancelar") y cada
+ * cambio de estado sale como aviso a Telegram (notify.c, a traves de una
+ * rule chain de ThingsBoard).
  *
  * Telemetria (telemetry.c, tb_http.c): cada modulo deja sus datos con
  * telemetry_set_*() y la tarea tb_http los envia todos juntos cada periodo.

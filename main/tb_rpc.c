@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 #include "esp_http_client.h"
 #include "esp_log.h"
+#include "sdkconfig.h"
 
 #include "buzzer.h"
 #include "mission.h"
@@ -20,7 +21,8 @@
 #define RPC_CHECK_FIRMWARE "checkFirmware"
 #define RPC_BUZZER         "buzzer"
 #define RPC_RFID_RESET     "rfidReset"
-#define RPC_MISSION        "mision"
+#define RPC_BEGIN          "iniciar"
+#define RPC_GO             "irPiso"
 #define RPC_PAUSE          "pausa"
 #define RPC_CANCEL         "cancelar"
 #define POLL_TIMEOUT_MS    20000
@@ -189,42 +191,69 @@ static void handle_buzzer(long id, const char *body)
     reply(id, json);
 }
 
-/* Orden "mision": params {"piso":N} (o N a secas). Contesta siempre, para
- * que el boton diga si se ha iniciado o por que no. */
-static void handle_mission(long id, const char *body)
+/* Orden "iniciar": el robot pasa a REPOSO en el piso 0. */
+static void handle_begin(long id)
+{
+    reply(id, mission_begin() ? "{\"result\":\"iniciado en el piso 0\"}"
+                              : "{\"result\":\"rechazada: hay un viaje en curso\"}");
+}
+
+/* Orden "irPiso": params {"piso":N} (o N a secas, con o sin comillas).
+ * Contesta siempre, para que el dashboard diga si ha empezado o por que no. */
+static void handle_go(long id, const char *body)
 {
     const char *p = json_value(body, "piso");
     if (!p) {
         p = json_value(body, "params");
     }
+    if (p && *p == '"') {
+        p++;
+    }
     char *end = NULL;
     long floor = p ? strtol(p, &end, 10) : 0;
     if (!p || end == p) {
-        ESP_LOGW(TAG, "Orden mision sin piso: %s", body);
+        ESP_LOGW(TAG, "Orden irPiso sin piso: %s", body);
         reply(id, "{\"result\":\"falta el piso: params {\\\"piso\\\":N}\"}");
         return;
     }
-    if (!mission_start((int)floor)) {
-        reply(id, "{\"result\":\"rechazada: ya hay una mision en curso\"}");
-        return;
+    char json[96];
+    switch (mission_go((int)floor)) {
+    case MISSION_GO_OK:
+        snprintf(json, sizeof(json), "{\"result\":\"viaje al piso %ld iniciado\"}", floor);
+        break;
+    case MISSION_GO_NO_INICIADA:
+        snprintf(json, sizeof(json), "{\"result\":\"rechazada: primero Iniciar mision\"}");
+        break;
+    case MISSION_GO_EN_CURSO:
+        snprintf(json, sizeof(json), "{\"result\":\"rechazada: hay un viaje en curso\"}");
+        break;
+    case MISSION_GO_FUERA:
+        snprintf(json, sizeof(json), "{\"result\":\"rechazada: el piso va de 0 a %d\"}",
+                 CONFIG_RUMBA_MISSION_MAX_FLOOR);
+        break;
+    case MISSION_GO_MISMO_PISO:
+    default:
+        snprintf(json, sizeof(json), "{\"result\":\"rechazada: ya esta en el piso %ld\"}",
+                 floor);
+        break;
     }
-    reply(id, "{\"result\":\"iniciada\"}");
+    reply(id, json);
 }
 
 static void handle_pause(long id)
 {
     bool paused;
     if (!mission_toggle_pause(&paused)) {
-        reply(id, "{\"result\":\"no hay mision en curso\"}");
+        reply(id, "{\"result\":\"no hay viaje en curso\"}");
         return;
     }
-    reply(id, paused ? "{\"result\":\"pausada\"}" : "{\"result\":\"reanudada\"}");
+    reply(id, paused ? "{\"result\":\"pausado\"}" : "{\"result\":\"reanudado\"}");
 }
 
 static void handle_cancel(long id)
 {
-    reply(id, mission_cancel() ? "{\"result\":\"cancelada\"}"
-                               : "{\"result\":\"no hay mision en curso\"}");
+    reply(id, mission_cancel() ? "{\"result\":\"cancelado\"}"
+                               : "{\"result\":\"no hay viaje en curso\"}");
 }
 
 static void tb_rpc_task(void *arg)
@@ -259,8 +288,12 @@ static void tb_rpc_task(void *arg)
             handle_buzzer(id, body);
             continue;
         }
-        if (strcmp(method, RPC_MISSION) == 0) {
-            handle_mission(id, body);
+        if (strcmp(method, RPC_BEGIN) == 0) {
+            handle_begin(id);
+            continue;
+        }
+        if (strcmp(method, RPC_GO) == 0) {
+            handle_go(id, body);
             continue;
         }
         if (strcmp(method, RPC_PAUSE) == 0) {

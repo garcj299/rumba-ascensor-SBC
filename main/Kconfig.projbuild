@@ -131,13 +131,22 @@ menu "Rumba Ascensor - ThingsBoard + OTA"
             Tras ver la cabina ocupada, espera esto y vuelve a la puerta para
             llamar otra vez al ascensor.
 
-    config RUMBA_MISSION_TRAVEL_S
-        int "Mision: segundos de viaje del ascensor"
-        default 10
-        range 1 120
+    config RUMBA_MISSION_FLOOR_MS
+        int "Mision: milisegundos de viaje por piso"
+        default 2500
+        range 100 60000
         help
-            El viaje es simulado: pasado este tiempo desde la solicitud de
-            destino, el ascensor "llega" y abre las puertas.
+            El viaje es simulado: dura esto por cada piso de diferencia entre
+            el piso actual y el destino (subiendo o bajando). Pasado ese
+            tiempo desde la solicitud de destino, el ascensor "llega".
+
+    config RUMBA_MISSION_MAX_FLOOR
+        int "Mision: piso mas alto"
+        default 9
+        range 1 99
+        help
+            La orden irPiso admite pisos de 0 (el bajo, donde empieza el
+            robot al iniciar) a este. Sin sotanos.
 
     config RUMBA_MISSION_TIMEOUT_S
         int "Mision: segundos maximos esperando en un estado"

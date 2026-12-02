@@ -3,10 +3,11 @@
  * las lecturas del FC-51 (ir_sensor) y del lector RFID (rfid), cada 50 ms, en
  * su propia tarea.
  *
- * En cada cambio de estado: aviso a Telegram (notify), clave "estado" en la
- * telemetria (enviada al momento), pantalla en la OLED y linea en el log. La
- * llamada al ascensor, la solicitud de destino y la llegada mandan un aviso
- * mas cada una. Tiempos en menuconfig (RUMBA_MISSION_*).
+ * En cada cambio de estado: aviso a Telegram (notify), claves "estado" y
+ * "piso_actual" en la telemetria (enviadas al momento), pantalla en la OLED
+ * y linea en el log. La llamada al ascensor, la solicitud de destino y la
+ * llegada mandan un aviso mas cada una. Tiempos y piso maximo en menuconfig
+ * (RUMBA_MISSION_*).
  *
  * Las ordenes llegan por RPC desde el dashboard (tb_rpc.c). Las funciones de
  * abajo se pueden llamar desde cualquier tarea.
@@ -15,16 +16,22 @@
 
 #include <stdbool.h>
 
-/* Deja la mision en REPOSO y lanza su tarea. Una sola vez, en app_main,
+#include "mission_fsm.h"
+
+/* Deja la mision en INACTIVO y lanza su tarea. Una sola vez, en app_main,
  * despues de ir_sensor_init() y rfid_init(). */
 void mission_init(void);
 
-/* Empieza una mision al piso floor. false si ya hay una en curso. */
-bool mission_start(int floor);
+/* Orden "iniciar": REPOSO en el piso 0. false si hay un viaje en curso. */
+bool mission_begin(void);
 
-/* Cancela la mision en curso. false si no habia ninguna. */
+/* Orden "irPiso": viaje del piso actual al floor. MISSION_GO_OK si ha
+ * empezado; si no, por que no (y no cambia nada). */
+mission_go_t mission_go(int floor);
+
+/* Cancela el viaje en curso. false si no habia ninguno. */
 bool mission_cancel(void);
 
-/* Pausa la mision en curso o la reanuda; en *paused, como queda. false si no
- * hay mision en curso. */
+/* Pausa el viaje en curso o lo reanuda; en *paused, como queda. false si no
+ * hay viaje en curso. */
 bool mission_toggle_pause(bool *paused);
