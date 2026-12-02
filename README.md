@@ -379,7 +379,7 @@ bajando: del 0 al 3, 7,5 s; del 3 al 1, 5 s.
 | `EN_PUERTA` | FC-51 bloqueado (= puerta cerrada). Entonces **llama al ascensor** | `ESPERANDO_ASCENSOR` |
 | `ESPERANDO_ASCENSOR` | FC-51 libre (= la puerta se ha abierto) | `INSPECCION` |
 | `INSPECCION` | FC-51 libre 6 s seguidos: cabina vacía. Si ve algo, cabina ocupada | `ENTRANDO` / `CABINA_OCUPADA` |
-| `CABINA_OCUPADA` | 30 s, y vuelve a la puerta a llamar otra vez | `EN_PUERTA` |
+| `CABINA_OCUPADA` | 15 s, y vuelve a la puerta a llamar otra vez | `EN_PUERTA` |
 | `ENTRANDO` | La etiqueta **INTERIOR**. Entonces manda la **solicitud de destino** | `VIAJANDO` |
 | `VIAJANDO` | 2,5 s por piso de viaje simulado; luego el ascensor **avisa de que ha llegado** y el piso actual pasa a ser el destino | `ESPERANDO_APERTURA` |
 | `ESPERANDO_APERTURA` | La puerta cerrada (FC-51 bloqueado, al llegar o después) y luego abierta (libre). Un FC-51 libre sin haberla visto cerrada no cuenta | `SALIDA` |
@@ -397,7 +397,7 @@ bajando: del 0 al 3, 7,5 s; del 3 al 1, 5 s.
   conocido: el de salida si aún no había llegado, el destino si ya había
   llegado (fin de `VIAJANDO`).
 - **Opciones** en menuconfig: `RUMBA_MISSION_INSPECT_S` (6),
-  `RUMBA_MISSION_RETRY_S` (30), `RUMBA_MISSION_FLOOR_MS` (2500),
+  `RUMBA_MISSION_RETRY_S` (15), `RUMBA_MISSION_FLOOR_MS` (2500),
   `RUMBA_MISSION_TIMEOUT_S` (60) y `RUMBA_MISSION_MAX_FLOOR` (9).
 - **Pitidos:** `aviso` al iniciar, al empezar un viaje, al pausar, reanudar,
   cancelar y terminar; `error` con la cabina ocupada y al abortar; `entrada`
@@ -429,7 +429,7 @@ EN_PUERTA: en la puerta del ascensor (etiqueta exterior). Esperando a que la pue
 Robot → ascensor: petición de ascensor en el piso 0, el robot espera en la puerta.
 ESPERANDO_ASCENSOR: ascensor llamado, esperando a que abra la puerta.
 INSPECCION: puerta abierta, comprobando que la cabina esté libre (6 s).
-CABINA_OCUPADA: cabina ocupada, reintentando en 30 s.
+CABINA_OCUPADA: cabina ocupada, reintentando en 15 s.
 ENTRANDO: cabina libre, entrando en el ascensor.
 Robot → ascensor: solicitud de destino, piso 3.
 VIAJANDO: dentro de la cabina (etiqueta interior). Subiendo del piso 0 al 3 (3 pisos, 7,5 s)...
@@ -532,7 +532,7 @@ delante del FC-51:
    FC-51 (puerta cerrada): petición de ascensor y `ESPERANDO_ASCENSOR`.
 4. Quitar la mano (se abre la puerta) → `INSPECCION`. Para probar la cabina
    ocupada, poner la mano antes de 6 s: `CABINA_OCUPADA`, pitido largo y, a
-   los 30 s, vuelta a `EN_PUERTA`. Si no, a los 6 s, `ENTRANDO`.
+   los 15 s, vuelta a `EN_PUERTA`. Si no, a los 6 s, `ENTRANDO`.
 5. Acercar la etiqueta **interior** → solicitud de destino, `VIAJANDO` y dos
    pitidos. Poner la mano delante (la puerta de la cabina, cerrada durante el
    viaje). A los 7,5 s: "he llegado al piso 3", `ESPERANDO_APERTURA` y
