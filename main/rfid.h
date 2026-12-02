@@ -24,6 +24,12 @@ void rfid_init(void);
  * puede llamar desde cualquier tarea. */
 rfid_tag_t rfid_last_tag(void);
 
+/* Para quien quiera enterarse de cada lectura (la mision): true si ha habido
+ * una lectura nueva desde la que indica *seq (empezar con 0); entonces deja
+ * en *tag cual fue y actualiza *seq. Se avisa despues de que rfid haya puesto
+ * su pantalla y su pitido. Se puede llamar desde cualquier tarea. */
+bool rfid_poll(uint32_t *seq, rfid_tag_t *tag);
+
 /* Borra las dos etiquetas guardadas: las dos siguientes que se lean seran
  * las nuevas EXTERIOR e INTERIOR. */
 void rfid_forget(void);

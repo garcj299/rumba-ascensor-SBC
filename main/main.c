@@ -27,6 +27,11 @@
  * la telemetria ("etiqueta", "uid"), a la OLED y al log. El RPC "rfidReset"
  * las olvida.
  *
+ * Mision (mission.c, mission_fsm.c): maquina de estados que lleva al robot
+ * por el ascensor con el FC-51 y las etiquetas. Se ordena desde el dashboard
+ * (RPC "mision", "pausa", "cancelar") y cada cambio de estado sale como aviso
+ * a Telegram (notify.c, a traves de una rule chain de ThingsBoard).
+ *
  * Telemetria (telemetry.c, tb_http.c): cada modulo deja sus datos con
  * telemetry_set_*() y la tarea tb_http los envia todos juntos cada periodo.
  *
@@ -51,6 +56,8 @@
 #include "cred_store.h"
 #include "display.h"
 #include "ir_sensor.h"
+#include "mission.h"
+#include "notify.h"
 #include "ota.h"
 #include "rfid.h"
 #include "tb_attr.h"
@@ -81,6 +88,7 @@ static void start_online_tasks(void)
     ota_report_boot();      /* version instalada y resultado de la ultima OTA */
     ota_check_and_update(); /* si instala una version nueva, reinicia */
     tb_http_start();
+    notify_start();
     tb_attr_start();
     tb_rpc_start();
     time_sync_start(); /* si falla, ota_sched lo reintenta */
@@ -96,6 +104,7 @@ void app_main(void)
     buzzer_init();
     ir_sensor_init();
     rfid_init();
+    mission_init();
     cred_store_mount(); /* si falla, simplemente no habra credenciales -> AP */
     wifi_manager_init();
 

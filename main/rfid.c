@@ -40,6 +40,10 @@ static const char *const NVS_KEYS[RFID_TAG_COUNT] = {
 static rfid_tags_t s_tags;
 static QueueHandle_t s_queue;
 static volatile rfid_tag_t s_last = RFID_TAG_DESCONOCIDA;
+/* Numero de lectura << 8 | etiqueta, en una sola palabra para que quien la
+ * lea desde otra tarea nunca vea un numero de una lectura y la etiqueta de
+ * otra. Solo la escribe la tarea rfid. */
+static volatile uint32_t s_read_stamp;
 static bool s_started;
 
 static rc522_driver_handle_t s_driver;
@@ -129,6 +133,10 @@ static void handle_read(const rfid_uid_t *uid)
     ui_show_status(rfid_tag_name(tag), learned ? "Guardada" : "Etiqueta leida", compact);
     buzzer_play(learned ? BUZZER_ENTRADA
                         : (tag == RFID_TAG_DESCONOCIDA ? BUZZER_ERROR : BUZZER_AVISO));
+
+    /* Lo ultimo: asi la mision, al enterarse, puede poner su pantalla y su
+     * pitido encima de los de aqui. */
+    s_read_stamp = (((s_read_stamp >> 8) + 1) << 8) | (uint32_t)tag;
 }
 
 static void handle_forget(void)
@@ -239,6 +247,18 @@ rfid_tag_t rfid_last_tag(void)
     return s_last;
 }
 
+bool rfid_poll(uint32_t *seq, rfid_tag_t *tag)
+{
+    const uint32_t stamp = s_read_stamp;
+    const uint32_t n = stamp >> 8;
+    if (n == *seq) {
+        return false;
+    }
+    *seq = n;
+    *tag = (rfid_tag_t)(stamp & 0xff);
+    return true;
+}
+
 void rfid_forget(void)
 {
     if (!s_queue) {
@@ -257,6 +277,11 @@ void rfid_init(void)
 rfid_tag_t rfid_last_tag(void)
 {
     return RFID_TAG_DESCONOCIDA;
+}
+
+bool rfid_poll(uint32_t *seq, rfid_tag_t *tag)
+{
+    return false;
 }
 
 void rfid_forget(void)

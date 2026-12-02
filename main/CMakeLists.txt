@@ -1,7 +1,8 @@
 idf_component_register(
     SRCS "main.c" "cred_store.c" "wifi_manager.c" "web_portal.c" "tb_http.c" "tb_attr.c" "ota.c"
          "time_sync.c" "tb_rpc.c" "telemetry.c" "display.c" "ui.c" "buzzer.c" "buzzer_pattern.c"
-         "ir_sensor.c" "ir_debounce.c" "rfid.c" "rfid_tags.c"
+         "ir_sensor.c" "ir_debounce.c" "rfid.c" "rfid_tags.c" "notify.c" "mission.c"
+         "mission_fsm.c"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_wifi esp_netif esp_event nvs_flash esp_http_server spiffs
                  esp_http_client esp_timer app_update ssd1306 esp_driver_gpio

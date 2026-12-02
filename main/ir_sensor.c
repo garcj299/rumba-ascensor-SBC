@@ -9,7 +9,6 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 
-#include "buzzer.h"
 #include "ir_debounce.h"
 #include "tb_http.h"
 #include "telemetry.h"
@@ -53,9 +52,6 @@ static void ir_sensor_task(void *arg)
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));
         if (ir_debounce_update(&d, read_blocked())) {
             publish(d.stable);
-#if CONFIG_RUMBA_IR_TEST_BEEP
-            buzzer_play(BUZZER_AVISO);
-#endif
         }
     }
 }

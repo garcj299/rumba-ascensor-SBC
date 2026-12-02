@@ -11,6 +11,7 @@
 #include "esp_log.h"
 
 #include "buzzer.h"
+#include "mission.h"
 #include "ota.h"
 #include "rfid.h"
 #include "tb_http.h"
@@ -19,6 +20,9 @@
 #define RPC_CHECK_FIRMWARE "checkFirmware"
 #define RPC_BUZZER         "buzzer"
 #define RPC_RFID_RESET     "rfidReset"
+#define RPC_MISSION        "mision"
+#define RPC_PAUSE          "pausa"
+#define RPC_CANCEL         "cancelar"
 #define POLL_TIMEOUT_MS    20000
 #define STR_(x) #x
 #define STR(x)  STR_(x)
@@ -185,6 +189,44 @@ static void handle_buzzer(long id, const char *body)
     reply(id, json);
 }
 
+/* Orden "mision": params {"piso":N} (o N a secas). Contesta siempre, para
+ * que el boton diga si se ha iniciado o por que no. */
+static void handle_mission(long id, const char *body)
+{
+    const char *p = json_value(body, "piso");
+    if (!p) {
+        p = json_value(body, "params");
+    }
+    char *end = NULL;
+    long floor = p ? strtol(p, &end, 10) : 0;
+    if (!p || end == p) {
+        ESP_LOGW(TAG, "Orden mision sin piso: %s", body);
+        reply(id, "{\"result\":\"falta el piso: params {\\\"piso\\\":N}\"}");
+        return;
+    }
+    if (!mission_start((int)floor)) {
+        reply(id, "{\"result\":\"rechazada: ya hay una mision en curso\"}");
+        return;
+    }
+    reply(id, "{\"result\":\"iniciada\"}");
+}
+
+static void handle_pause(long id)
+{
+    bool paused;
+    if (!mission_toggle_pause(&paused)) {
+        reply(id, "{\"result\":\"no hay mision en curso\"}");
+        return;
+    }
+    reply(id, paused ? "{\"result\":\"pausada\"}" : "{\"result\":\"reanudada\"}");
+}
+
+static void handle_cancel(long id)
+{
+    reply(id, mission_cancel() ? "{\"result\":\"cancelada\"}"
+                               : "{\"result\":\"no hay mision en curso\"}");
+}
+
 static void tb_rpc_task(void *arg)
 {
     char body[256];
@@ -215,6 +257,18 @@ static void tb_rpc_task(void *arg)
         ESP_LOGI(TAG, "Orden %ld de ThingsBoard: %s", id, method);
         if (strcmp(method, RPC_BUZZER) == 0) {
             handle_buzzer(id, body);
+            continue;
+        }
+        if (strcmp(method, RPC_MISSION) == 0) {
+            handle_mission(id, body);
+            continue;
+        }
+        if (strcmp(method, RPC_PAUSE) == 0) {
+            handle_pause(id);
+            continue;
+        }
+        if (strcmp(method, RPC_CANCEL) == 0) {
+            handle_cancel(id);
             continue;
         }
         if (strcmp(method, RPC_RFID_RESET) == 0) {

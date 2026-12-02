@@ -72,15 +72,6 @@ menu "Rumba Ascensor - ThingsBoard + OTA"
             Si el polimetro dice lo contrario (OUT alto con la mano delante),
             desactivarlo.
 
-    config RUMBA_IR_TEST_BEEP
-        bool "Pitar en cada cambio del sensor (prueba)"
-        depends on RUMBA_USE_IR && RUMBA_USE_BUZZER
-        default y
-        help
-            Un pitido "aviso" cada vez que aparece o desaparece un obstaculo.
-            Sirve para probar el sensor por separado; con la maquina de
-            estados de la mision ya no hara falta.
-
     config RUMBA_USE_RFID
         bool "Usar el lector RFID RC522"
         default y
@@ -122,5 +113,39 @@ menu "Rumba Ascensor - ThingsBoard + OTA"
         help
             -1 si RST no esta conectado (la libreria hace un reset por
             software).
+
+    config RUMBA_MISSION_INSPECT_S
+        int "Mision: segundos de cabina libre para entrar"
+        default 6
+        range 1 60
+        help
+            Con la puerta abierta, el FC-51 tiene que ver la cabina libre
+            todo este tiempo seguido. Si ve algo antes, la cabina esta
+            ocupada.
+
+    config RUMBA_MISSION_RETRY_S
+        int "Mision: segundos de espera con la cabina ocupada"
+        default 30
+        range 5 600
+        help
+            Tras ver la cabina ocupada, espera esto y vuelve a la puerta para
+            llamar otra vez al ascensor.
+
+    config RUMBA_MISSION_TRAVEL_S
+        int "Mision: segundos de viaje del ascensor"
+        default 10
+        range 1 120
+        help
+            El viaje es simulado: pasado este tiempo desde la solicitud de
+            destino, el ascensor "llega" y abre las puertas.
+
+    config RUMBA_MISSION_TIMEOUT_S
+        int "Mision: segundos maximos esperando en un estado"
+        default 60
+        range 10 600
+        help
+            Si un estado que espera algo de fuera (una etiqueta, la puerta,
+            que se aparte alguien) no avanza en este tiempo, la mision se
+            aborta y vuelve a REPOSO con un pitido de error.
 
 endmenu
