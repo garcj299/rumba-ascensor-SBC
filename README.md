@@ -16,7 +16,9 @@ salen por Telegram. Las conexiones de cada componente están en
 **Siempre despierto:** WiFi siempre encendida, envío de la telemetría cada
 `periodo_s` y `periodo_s` aplicado al instante por long polling. El robot tiene
 que atender órdenes en cualquier momento, y la OTA necesita el ESP32 despierto
-para recibir el RPC y para la comprobación diaria.
+para recibir el RPC y para la comprobación diaria. Por eso el ahorro de
+energía no usa deep sleep: la CPU baja de frecuencia sin carga y, tras un
+minuto sin órdenes, se apaga lo que no hace falta (ver "Ahorro de energía").
 
 ## Decisiones
 
@@ -378,17 +380,18 @@ bajando: del 0 al 3, 7,5 s; del 3 al 1, 5 s.
 | `HACIA_ASCENSOR` | La etiqueta **EXTERIOR** | `EN_PUERTA` |
 | `EN_PUERTA` | FC-51 bloqueado (= puerta cerrada). Entonces **llama al ascensor** | `ESPERANDO_ASCENSOR` |
 | `ESPERANDO_ASCENSOR` | FC-51 libre (= la puerta se ha abierto) | `INSPECCION` |
-| `INSPECCION` | FC-51 libre 6 s seguidos: cabina vacía. Si ve algo, cabina ocupada | `ENTRANDO` / `CABINA_OCUPADA` |
+| `INSPECCION` | FC-51 libre 6 s seguidos: cabina vacía. Si ve algo, cabina ocupada (un intento fallido; al tercero, bloqueo) | `ENTRANDO` / `CABINA_OCUPADA` |
 | `CABINA_OCUPADA` | 15 s, y vuelve a la puerta a llamar otra vez | `EN_PUERTA` |
 | `ENTRANDO` | La etiqueta **INTERIOR**. Entonces manda la **solicitud de destino** | `VIAJANDO` |
 | `VIAJANDO` | 2,5 s por piso de viaje simulado; luego el ascensor **avisa de que ha llegado** y el piso actual pasa a ser el destino | `ESPERANDO_APERTURA` |
 | `ESPERANDO_APERTURA` | La puerta cerrada (FC-51 bloqueado, al llegar o después) y luego abierta (libre). Un FC-51 libre sin haberla visto cerrada no cuenta | `SALIDA` |
 | `SALIDA` | La etiqueta **EXTERIOR** (= fuera, en el piso destino). Si el FC-51 ve algo, hay alguien en la salida | `REPOSO` / `OBSTACULO_SALIDA` |
-| `OBSTACULO_SALIDA` | FC-51 libre. Mientras tanto pita `obstaculo` cada 2 s | `SALIDA` |
+| `OBSTACULO_SALIDA` | FC-51 libre. Mientras tanto pita `obstaculo` cada 2 s; cada 5 s seguidos con el obstáculo, un intento fallido (al tercero, bloqueo) | `SALIDA` |
 
 - **Pisos:** de 0 (el bajo) a `RUMBA_MISSION_MAX_FLOOR` (9), sin sótanos.
   `irPiso` se rechaza sin `iniciar` antes, con un viaje en curso, fuera de
   rango o al piso en el que ya está.
+- **Bloqueos:** ver "Bloqueos: tres intentos y vuelta a la base".
 - **Tiempo máximo:** los estados que esperan algo de fuera
   (`HACIA_ASCENSOR`, `EN_PUERTA`, `ESPERANDO_ASCENSOR`, `ENTRANDO`,
   `ESPERANDO_APERTURA`, `SALIDA` y `OBSTACULO_SALIDA`) se abortan a los
@@ -398,7 +401,8 @@ bajando: del 0 al 3, 7,5 s; del 3 al 1, 5 s.
   llegado (fin de `VIAJANDO`).
 - **Opciones** en menuconfig: `RUMBA_MISSION_INSPECT_S` (6),
   `RUMBA_MISSION_RETRY_S` (15), `RUMBA_MISSION_FLOOR_MS` (2500),
-  `RUMBA_MISSION_TIMEOUT_S` (60) y `RUMBA_MISSION_MAX_FLOOR` (9).
+  `RUMBA_MISSION_TIMEOUT_S` (60), `RUMBA_MISSION_MAX_FLOOR` (9),
+  `RUMBA_MISSION_MAX_TRIES` (3) y `RUMBA_MISSION_BLOCK_S` (5).
 - **Pitidos:** `aviso` al iniciar, al empezar un viaje, al pausar, reanudar,
   cancelar y terminar; `error` con la cabina ocupada y al abortar; `entrada`
   al leer la etiqueta interior; `obstaculo` con alguien en la salida.
@@ -410,6 +414,54 @@ bajando: del 0 al 3, 7,5 s; del 3 al 1, 5 s.
   (estado y `Piso 0 -> 3` durante el viaje, `Piso 3` en reposo) y línea en
   el log (`MISION: ...`). Además, `piso_destino` al empezar cada viaje y
   `pausada` (true/false).
+
+### Bloqueos: tres intentos y vuelta a la base
+
+Si alguien no deja entrar o salir al robot, sea un obstáculo fijo o alguien
+que lo hace a propósito, no se queda atascado para siempre:
+
+- **Al entrar:** cada cabina ocupada (`INSPECCION` ve algo) es un intento
+  fallido. Los dos primeros esperan 15 s y vuelven a llamar al ascensor,
+  como siempre; el tercero es un **bloqueo**.
+- **Al salir:** cada 5 s seguidos (`RUMBA_MISSION_BLOCK_S`) con un obstáculo
+  delante son un intento fallido, avisado por Telegram (`SALIDA: obstáculo
+  durante 5 s, intento de salida 1 de 3 fallido.`). Un obstáculo más corto no
+  cuenta: alguien que pasa por delante no gasta intentos. Los intentos de
+  episodios distintos se suman. Con un obstáculo fijo, el bloqueo llega a los
+  15 s.
+- Los intentos se cuentan por fase: al entrar en la cabina (o al empezar un
+  viaje) vuelven a 0.
+
+Con un **bloqueo** (pitido `error` y aviso `BLOQUEO: ...`), el viaje se
+aborta y el robot **vuelve a la base, el piso 0**, que pasa a ser el nuevo
+destino (`piso_destino` = 0 en el dashboard):
+
+| Dónde | Qué hace |
+| --- | --- |
+| Al entrar, en un piso distinto del 0 | Desde la puerta (`EN_PUERTA`) vuelve a llamar al ascensor, ahora para ir al 0, con el recorrido de siempre |
+| Al salir, en un piso distinto del 0 | Sigue dentro de la cabina, con el 0 como nuevo destino: `ENTRANDO` espera la etiqueta **interior** (confirma que está dentro), luego solicitud de destino al 0, `VIAJANDO` con su tiempo (2,5 s por piso) y salida en el 0, como en un viaje normal |
+| Ya en el piso 0, o bloqueado otra vez durante la vuelta | Aborta del todo: `REPOSO` donde esté (en la puerta o dentro de la cabina) |
+
+Después no reintenta solo: el aviso dice que hay que **intentarlo más
+tarde**, y el siguiente viaje lo manda una persona desde el dashboard. Al
+llegar a la base: `REPOSO: de vuelta en la base (piso 0) tras el bloqueo. El
+viaje al piso 3 no se ha completado: inténtalo más tarde.`
+
+Avisos de ejemplo:
+
+```
+CABINA_OCUPADA: cabina ocupada (intento 2 de 3), reintentando en 15 s.
+BLOQUEO: 3 intentos fallidos al entrar en el ascensor en el piso 2. Viaje al piso 5 abortado; volviendo a la base (piso 0).
+BLOQUEO: 3 intentos fallidos al salir de la cabina en el piso 3. Nuevo destino: piso 0 (la base), en el ascensor.
+ENTRANDO: nuevo destino, piso 0 (la base). Dentro de la cabina en el piso 3: esperando la etiqueta interior para pedir el piso 0.
+Robot → ascensor: solicitud de destino, piso 0.
+VIAJANDO: volviendo a la base. Bajando del piso 3 al 0 (3 pisos, 7,5 s)...
+BLOQUEO: 3 intentos fallidos al entrar en el ascensor en el piso 2, también en la vuelta a la base. Se queda en la puerta del ascensor en el piso 2: inténtalo más tarde.
+```
+
+Un obstáculo intermitente de menos de 5 s cada vez no cuenta como intento:
+el robot sigue esperando a que se despeje (decisión de diseño, para no
+abortar por gente que pasa).
 
 ### Avisos a Telegram
 
@@ -463,7 +515,7 @@ actual: 3.`, `Viaje pausado en VIAJANDO.` y `Viaje reanudado en VIAJANDO.`
    Telegram.
 2. **Una sola tarjeta** en el dashboard **Rumba Ascensor**: una
    *Markdown/HTML Card* con el device como origen de datos y las claves
-   `estado`, `piso_actual`, `piso_destino`, `pausada` y `mensaje`. Texto
+   `estado`, `piso_actual`, `piso_destino`, `pausada`, `ahorro` y `mensaje`. Texto
    (`<br>` para los saltos de línea):
 
    ```markdown
@@ -472,6 +524,7 @@ actual: 3.`, `Viaje pausado en VIAJANDO.` y `Viaje reanudado en VIAJANDO.`
    **Piso actual:** ${piso_actual:0}<br>
    **Piso destino:** ${piso_destino:0}<br>
    **Pausado:** ${pausada}<br>
+   **Modo ahorro:** ${ahorro}<br>
    **Último aviso:** ${mensaje}
    ```
 
@@ -487,6 +540,7 @@ actual: 3.`, `Viaje pausado en VIAJANDO.` y `Viaje reanudado en VIAJANDO.`
    | Ir a piso | `swap_vert` | `irPiso` | `{ piso: N }`, preguntado al pulsar |
    | Pausar / Reanudar | `pause` | `pausa` | `{}` |
    | Cancelar viaje | `stop` | `cancelar` | `{}` |
+   | Modo ahorro | `battery_saver` | `ahorro` | `{}` |
 
    Código de **Ir a piso** (va dentro de la función que ya trae el editor):
 
@@ -506,7 +560,7 @@ actual: 3.`, `Viaje pausado en VIAJANDO.` y `Viaje reanudado en VIAJANDO.`
    );
    ```
 
-   Los otros tres, igual pero sin las cuatro primeras líneas, con su
+   Los otros cuatro, igual pero sin las cuatro primeras líneas, con su
    `method` y `params: {}`. `entityId` es el device de la tarjeta; si no
    llega (aviso con 400 o 404), se pega el ID del device (*Dispositivos* →
    el device → *Copiar ID del dispositivo*). El aviso enseña lo que contesta
@@ -546,6 +600,16 @@ delante del FC-51:
    (2 pisos, 5 s)`.
 9. Sin hacer nada en un estado que espera, a los 60 s: `REPOSO: viaje
    abortado...` y pitido largo.
+10. **Bloqueo al salir:** viaje del 0 al 3 y, en `SALIDA`, mano fija delante
+    del FC-51. A los 5 y 10 s, avisos de intento fallido; a los 15 s,
+    `BLOQUEO` y `ENTRANDO` con el 0 como destino (`piso_destino` = 0 en el
+    dashboard). No viaja hasta acercar la etiqueta **interior**: entonces,
+    solicitud de destino al 0 y `VIAJANDO: volviendo a la base` (del 5, 12,5
+    s). Al llegar, tapar y destapar (puerta) y acercar la **exterior** →
+    `REPOSO: de vuelta en la base`.
+11. **Bloqueo al entrar en el 0:** en `INSPECCION`, poner la mano tres veces
+    (tras cada `CABINA_OCUPADA`, tapar y destapar para la puerta): al
+    tercero, `BLOQUEO ... en el piso 0 (la base)` y `REPOSO` en el 0.
 
 ### Tener en cuenta en un proyecto real
 
@@ -556,6 +620,74 @@ delante del FC-51:
   destino al llegar. En un proyecto real habría que mandar de verdad las
   órdenes al ascensor y que el robot supiera en qué piso está realmente, en
   lugar de suponerlo.
+
+## Ahorro de energía
+
+Sin deep sleep: el robot tiene que atender órdenes en cualquier momento, así
+que la WiFi no se apaga nunca y el ESP32 nunca deja de correr. El ahorro va
+en dos niveles (`main/power.c`).
+
+**Siempre:**
+
+- **DFS** (escalado dinámico de frecuencia, `CONFIG_PM_ENABLE`): la CPU va a
+  160 MHz cuando hay trabajo y baja sola a 80 MHz cuando no lo hay. 80 MHz es
+  el mínimo elegido porque así el bus APB no cambia (en el ESP32 vale 80 MHz
+  desde 80 MHz de CPU hacia arriba) y UART, I2C y SPI siguen igual. Sin light
+  sleep.
+- **Modem sleep** de la WiFi (`WIFI_PS_MIN_MODEM`): la radio duerme entre
+  balizas del punto de acceso. Sigue conectada; las respuestas pueden tardar
+  unas decenas de ms más.
+
+**Modo ahorro**, tras **1 minuto sin órdenes** (`RUMBA_POWER_IDLE_S`, 60) con
+el robot en `INACTIVO` o `REPOSO`. Cuenta desde la última orden del dashboard
+o el último cambio de estado; con un viaje en curso (también en pausa) nunca
+entra. Solo con la WiFi conectada en modo cliente: en modo AP la OLED tiene
+que seguir enseñando cómo configurarla.
+
+| Qué | En modo ahorro | Al salir |
+| --- | --- | --- |
+| OLED | Apagada (`ssd1306_display_off`: el SSD1306 en reposo) | Encendida, con la pantalla de la misión |
+| Lector RC522 | Parado y en *hard power-down*: pin RST a 0 (5 µA máximo según el datasheet, sin campo de RF) | Arranca de cero (reset por RST e inicialización) |
+| FC-51 | La tarea deja de leerlo | Lectura nueva al momento |
+| Telemetría | Cada `RUMBA_POWER_TB_PERIOD_S` (60 s) si `periodo_s` es menor; `periodo_actual` dice el que se usa | Vuelve a `periodo_s` |
+
+- Al entrar: aviso a Telegram (`AHORRO: 1 min sin órdenes en REPOSO. Pantalla,
+  lector RFID y sensor de obstáculos apagados; telemetría cada 60 s. Cualquier
+  orden del dashboard lo despierta.`) y la clave `ahorro` a `true`.
+- **Cualquier orden** del dashboard lo quita antes de atenderla (`AHORRO
+  desactivado: orden del dashboard.`, un pitido `aviso` y `ahorro` a `false`).
+  La WiFi y el long polling siguen activos, así que la orden llega igual. Con
+  **Ir a piso**, el lector tarda unos 200 ms en volver: de sobra antes de
+  llegar a la puerta.
+- **RPC `ahorro`** (`{}`): lo activa a mano o lo quita. Con un viaje en curso
+  contesta `rechazada: hay un viaje en curso`; si no, `modo ahorro activado`
+  o `modo ahorro desactivado`.
+- `RUMBA_POWER_SAVE` (menuconfig) quita el modo ahorro; el DFS y el modem
+  sleep siguen.
+
+### Probarlo
+
+1. Al arrancar, en el log: `POWER: DFS: CPU entre 80 y 160 MHz` y, al
+   conectar, `POWER: WiFi en modem sleep`.
+2. **Iniciar misión** y esperar 1 minuto sin tocar nada: se apaga la OLED, el
+   log dice `RC522 apagado (hard power-down, RST=GPIO4 a 0)` y `Lectura del
+   FC-51 parada`, llega el aviso a Telegram y la tarjeta enseña `Modo ahorro:
+   true`. Una etiqueta acercada al lector no hace nada.
+3. **Ir a piso** → `2`: un pitido, la OLED vuelve, `RC522 encendido otra vez`
+   y empieza el viaje como siempre.
+4. El botón **Modo ahorro** lo activa al momento; otra pulsación lo quita.
+   Durante un viaje, `rechazada: hay un viaje en curso`.
+5. Con un polímetro en serie con la alimentación se puede medir la
+   diferencia (no medido aún).
+
+### Tener en cuenta
+
+- El FC-51 sigue alimentado en modo ahorro (su LED infrarrojo consume
+  siempre): apagarlo del todo necesitaría un transistor que corte su VCC
+  desde un GPIO.
+- Light sleep automático ahorraría más, pero el ESP32 se dormiría entre
+  ticks: se ha dejado fuera para no complicar el zumbador, el SPI del lector
+  y el long polling.
 
 ## Verificación de la actualización
 
@@ -610,12 +742,13 @@ ThingsBoard no contesta (en ese caso tampoco se podría informar).
   `http://` da 301 y el nodo falla). Ahora mismo ninguna regla de alarma la
   dispara. Los avisos de la misión usan su mismo nodo de Telegram (ver
   "Avisos a Telegram").
-- En `idf.py menuconfig` el menú es *Rumba Ascensor - ThingsBoard + OTA*, con la
+- En `idf.py menuconfig` el menú es *Rumba Ascensor - ThingsBoard + OTA*, con las
   opciones `RUMBA_USE_OLED`, `RUMBA_USE_BUZZER`, `RUMBA_BUZZER_GPIO`,
   `RUMBA_USE_IR`, `RUMBA_IR_GPIO`, `RUMBA_IR_ACTIVE_LOW`, `RUMBA_USE_RFID`,
   los pines del lector (`RUMBA_RFID_SCK_GPIO`, `_MISO_`, `_MOSI_`, `_CS_` y
-  `_RST_`) y las opciones de la misión (`RUMBA_MISSION_INSPECT_S`,
-  `_RETRY_S`, `_FLOOR_MS`, `_TIMEOUT_S` y `_MAX_FLOOR`).
+  `_RST_`), las opciones de la misión (`RUMBA_MISSION_INSPECT_S`,
+  `_RETRY_S`, `_FLOOR_MS`, `_TIMEOUT_S` y `_MAX_FLOOR`) y las del modo ahorro
+  (`RUMBA_POWER_SAVE`, `RUMBA_POWER_IDLE_S` y `RUMBA_POWER_TB_PERIOD_S`).
 
 ## Conexionado
 
@@ -643,19 +776,20 @@ I2C, sale el aviso `DISPLAY: La OLED no contesta en 0x3c` y se sigue sin ella.
 | `main/idf_component.yml` | Componentes del registro de Espressif (`abobija/rc522`) |
 | `main/mission.c` | Tarea de la misión: cada 50 ms pasa el FC-51 y las etiquetas a la máquina de estados y hace lo que diga (avisos, telemetría `estado` y `piso_actual`, OLED, pitidos); órdenes `iniciar`, `irPiso`, `pausa` y `cancelar` |
 | `main/mission_fsm.c` | Máquina de estados de la misión y textos de sus avisos, sin dependencias del ESP32 |
+| `main/power.c` | Ahorro de energía: DFS, modem sleep de la WiFi y modo ahorro (apaga OLED y RC522, para el FC-51 y alarga el periodo de la telemetría) |
 | `main/notify.c` | Avisos a Telegram: cola y tarea que los envía uno a uno como `{"mensaje":"..."}` |
 | `main/telemetry.c` | Tabla clave-valor de la telemetría y su JSON; la rellena cada módulo |
 | `main/tb_http.c` | Tarea que envía toda la telemetría y el periodo en uso a ThingsBoard por HTTP cada `periodo_s`, o al momento con `tb_http_send_now()` |
 | `main/tb_attr.c` | Tarea que lee el atributo compartido `periodo_s` y escucha sus cambios (long polling); lectura de atributos compartidos para la OTA |
 | `main/ota.c` | OTA: lee `fw_*`, descarga el firmware de ThingsBoard, lo instala en la otra ranura y reinicia; comprobación diaria a la `hora_ota`; informa a ThingsBoard de la versión y del estado de la actualización |
 | `main/time_sync.c` | Zona horaria de Madrid y hora por SNTP (`pool.ntp.org`) |
-| `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling): `checkFirmware` lanza la comprobación OTA, `buzzer` hace sonar un patrón, `rfidReset` olvida las etiquetas e `iniciar`, `irPiso`, `pausa` y `cancelar` mandan en la misión |
-| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador, sensor de obstáculos, lector RFID, tiempos y pisos de la misión) |
+| `main/tb_rpc.c` | Tarea que espera órdenes RPC (long polling): `checkFirmware` lanza la comprobación OTA, `buzzer` hace sonar un patrón, `rfidReset` olvida las etiquetas, `iniciar`, `irPiso`, `pausa` y `cancelar` mandan en la misión y `ahorro` activa o quita el modo ahorro; cualquier otra orden lo quita |
+| `main/Kconfig.projbuild` | Opciones de `menuconfig` (servidor, token, periodo inicial, OLED, zumbador, sensor de obstáculos, lector RFID, tiempos y pisos de la misión, modo ahorro) |
 | `components/ssd1306` | Librería `nopnop2002/esp-idf-ssd1306` |
 | `partitions.csv` | Tabla de particiones OTA: `otadata`, `ota_0`, `ota_1` (1,8 MB) y SPIFFS `storage` (256 KB) |
 | `firmware.txt` | Versión del firmware (la que se compara con `fw_version`) y hora diaria de la comprobación OTA; se lee al compilar |
 | `spiffs_image/wifi.txt` | Contenido inicial del fichero de configuración |
-| `sdkconfig.defaults` | Flash 4 MB, tabla de particiones propia, pila de `main` a 6 KB, cabeceras HTTP de hasta 1 KB, OLED I2C en GPIO21/22 |
+| `sdkconfig.defaults` | Flash 4 MB, tabla de particiones propia, pila de `main` a 6 KB, cabeceras HTTP de hasta 1 KB, OLED I2C en GPIO21/22, gestión de energía (DFS) |
 
 ## Compilar y flashear
 
