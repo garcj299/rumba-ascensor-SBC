@@ -11,6 +11,10 @@
  *
  * Las ordenes llegan por RPC desde el dashboard (tb_rpc.c). Las funciones de
  * abajo se pueden llamar desde cualquier tarea.
+ *
+ * Modo ahorro (power.h): tras CONFIG_RUMBA_POWER_IDLE_S sin ordenes ni
+ * cambios de estado, en INACTIVO o REPOSO, la mision lo activa y lo avisa
+ * por Telegram. Cualquier orden (mission_wake()) lo quita.
  */
 #pragma once
 
@@ -35,3 +39,13 @@ bool mission_cancel(void);
 /* Pausa el viaje en curso o lo reanuda; en *paused, como queda. false si no
  * hay viaje en curso. */
 bool mission_toggle_pause(bool *paused);
+
+/* Ha llegado una orden del dashboard (cualquiera menos "ahorro"): reinicia
+ * la cuenta del modo ahorro y, si estaba en ahorro, lo quita. Llamarla antes
+ * de atender la orden. */
+void mission_wake(void);
+
+/* Orden "ahorro": lo quita si estaba activo y lo activa si no; en *saving,
+ * como queda. false (sin cambios) si hay un viaje en curso (o el modo ahorro
+ * esta desactivado en menuconfig). */
+bool mission_toggle_saving(bool *saving);

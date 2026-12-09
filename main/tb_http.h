@@ -26,6 +26,12 @@ void tb_http_start(void);
  * periodo anterior. Devuelve false si esta fuera de [TB_PERIOD_MIN_S, TB_PERIOD_MAX_S]. */
 bool tb_http_set_period(int seconds);
 
+/* Modo ahorro: con on, el periodo en uso pasa a ser el mayor entre el de
+ * periodo_s y CONFIG_RUMBA_POWER_TB_PERIOD_S; sin el, vuelve a periodo_s.
+ * "periodo_actual" dice siempre el que se esta usando. Se aplica en el
+ * siguiente envio (tb_http_send_now() lo adelanta). */
+void tb_http_set_saving(bool on);
+
 /* Pide un envio ya, sin esperar al final del periodo (p. ej. tras un cambio de
  * estado). No espera a que salga. Antes de tb_http_start() no hace nada. */
 void tb_http_send_now(void);

@@ -22,6 +22,20 @@
  *          --(etiqueta EXTERIOR = fuera, en el piso destino)--> REPOSO
  *   OBSTACULO_SALIDA --(IR libre)--> SALIDA
  *
+ * Bloqueos (max_tries intentos, 3 por defecto):
+ *   - Al entrar, cada cabina ocupada es un intento fallido. Al llegar a
+ *     max_tries, en vez de CABINA_OCUPADA, bloqueo.
+ *   - Al salir, cada block_ms seguidos en OBSTACULO_SALIDA son un intento
+ *     fallido (un obstaculo mas corto no cuenta). Al llegar a max_tries,
+ *     bloqueo.
+ *   Con un bloqueo el viaje se aborta y el robot vuelve a la base (piso 0):
+ *   si fue al entrar, desde la puerta (EN_PUERTA, llama otra vez al ascensor
+ *   para ir al 0); si fue al salir, desde dentro de la cabina (ENTRANDO con
+ *   destino 0: la etiqueta INTERIOR, la solicitud de destino y VIAJANDO con
+ *   su tiempo, como en un viaje normal). Si ya esta en el 0, o se bloquea otra vez en la
+ *   vuelta, aborta del todo: REPOSO donde este. Hay que intentarlo mas tarde
+ *   (solo se avisa; no se reintenta solo).
+ *
  * El piso actual pasa a ser el destino al llegar (fin de VIAJANDO).
  *
  * Los estados que esperan algo de fuera (HACIA_ASCENSOR, EN_PUERTA,
@@ -77,8 +91,17 @@ typedef enum {
     MISSION_END_INICIADA,   /* orden "iniciar": piso actual puesto a 0 */
     MISSION_END_COMPLETADA, /* ha llegado y ha salido de la cabina */
     MISSION_END_CANCELADA,
-    MISSION_END_TIEMPO, /* timeout en end_state */
+    MISSION_END_TIEMPO,     /* timeout en end_state */
+    MISSION_END_BASE,       /* de vuelta en la base (piso 0) tras un bloqueo */
+    MISSION_END_BLOQUEADO,  /* bloqueo sin poder volver a la base */
 } mission_end_t;
+
+/* Que ha pasado con un bloqueo (max_tries intentos fallidos). */
+typedef enum {
+    MISSION_BLOCK_NONE = 0,
+    MISSION_BLOCK_VUELTA, /* viaje abortado; vuelve a la base (piso 0) */
+    MISSION_BLOCK_ABORTO, /* ya en el 0 o ya volvia: se queda donde esta */
+} mission_block_t;
 
 /* Respuesta a la orden "irPiso". */
 typedef enum {
@@ -104,6 +127,8 @@ typedef struct {
     uint32_t floor_ms;       /* viaje por cada piso de diferencia (simulado) */
     uint32_t timeout_ms;     /* maximo en un estado que espera algo de fuera */
     uint32_t beep_repeat_ms; /* cada cuanto se repite el pitido de obstaculo */
+    uint32_t block_ms;       /* obstaculo seguido en la salida = un intento fallido */
+    int max_tries;           /* intentos fallidos al entrar o salir antes del bloqueo */
 } mission_timing_t;
 
 typedef struct {
@@ -120,6 +145,10 @@ typedef struct {
     uint32_t last_beep_ms;
     bool paused;
     uint32_t paused_at_ms;
+    int trip_floor;        /* destino pedido con "irPiso" (no cambia al volver a la base) */
+    int tries;             /* intentos fallidos al entrar o al salir, en esta fase */
+    uint32_t try_since_ms; /* OBSTACULO_SALIDA: desde cuando cuenta el intento */
+    bool returning;        /* volviendo a la base tras un bloqueo */
 } mission_fsm_t;
 
 /* Lo que se ha leido desde el paso anterior. */
@@ -136,6 +165,10 @@ typedef struct {
     mission_end_t end;           /* con changed y REPOSO: por que */
     mission_state_t end_state;   /* con MISSION_END_TIEMPO o _CANCELADA: donde */
     mission_beep_t beep;
+    mission_block_t block; /* bloqueo en este paso */
+    bool block_exiting;    /* con block: al salir (si no, al entrar) */
+    bool block_returning;  /* con block: ya estaba volviendo a la base */
+    int try_failed;        /* intento de salida fallido n.o N (sin bloqueo aun); 0 = no */
 } mission_output_t;
 
 /* Deja la maquina en INACTIVO. Pisos validos: 0..max_floor. */
@@ -174,6 +207,12 @@ const char *mission_state_label(mission_state_t s);
 /* Mensaje para Telegram del estado en que se acaba de entrar (m->state), en
  * UTF-8. Usa out->end y out->end_state si es REPOSO. */
 void mission_text_state(const mission_fsm_t *m, const mission_output_t *out, char *buf,
+                        size_t len);
+
+/* Mensaje para Telegram de un bloqueo o de un intento de salida fallido
+ * (out->block, out->try_failed), en UTF-8. false (y buf vacio) si no hay. Va
+ * antes que el de la comunicacion con el ascensor y el del estado. */
+bool mission_text_block(const mission_fsm_t *m, const mission_output_t *out, char *buf,
                         size_t len);
 
 /* Mensaje para Telegram de la comunicacion e con el ascensor. false (y buf

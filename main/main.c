@@ -33,6 +33,11 @@
  * cambio de estado sale como aviso a Telegram (notify.c, a traves de una
  * rule chain de ThingsBoard).
  *
+ * Ahorro de energia (power.c): CPU con DFS (baja a 80 MHz sin carga) y WiFi
+ * en modem sleep siempre; tras un rato sin ordenes en reposo, modo ahorro:
+ * OLED y lector RFID apagados, FC-51 sin leer y telemetria mas espaciada.
+ * Lo decide la mision; cualquier orden del dashboard lo quita.
+ *
  * Telemetria (telemetry.c, tb_http.c): cada modulo deja sus datos con
  * telemetry_set_*() y la tarea tb_http los envia todos juntos cada periodo.
  *
@@ -60,6 +65,7 @@
 #include "mission.h"
 #include "notify.h"
 #include "ota.h"
+#include "power.h"
 #include "rfid.h"
 #include "tb_attr.h"
 #include "tb_http.h"
@@ -99,6 +105,7 @@ static void start_online_tasks(void)
 void app_main(void)
 {
     nvs_init();
+    power_init();
     ota_init();
     ota_log_version();
     display_init();
@@ -118,6 +125,7 @@ void app_main(void)
         if (wifi_manager_connect_sta(ssid, pass)) {
             ESP_LOGI(TAG, "Modo CLIENTE (STA) conectado a \"%s\"", ssid);
             ui_show_connected(ssid);
+            power_wifi_start();
             start_online_tasks();
             return;
         }

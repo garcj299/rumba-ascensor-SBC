@@ -157,4 +157,51 @@ menu "Rumba Ascensor - ThingsBoard + OTA"
             que se aparte alguien) no avanza en este tiempo, la mision se
             aborta y vuelve a REPOSO con un pitido de error.
 
+    config RUMBA_MISSION_MAX_TRIES
+        int "Mision: intentos fallidos al entrar o salir antes del bloqueo"
+        default 3
+        range 1 10
+        help
+            Al entrar, cada cabina ocupada es un intento fallido; al salir,
+            cada RUMBA_MISSION_BLOCK_S seguidos con un obstaculo delante. Al
+            llegar a este numero el viaje se aborta y el robot vuelve a la
+            base (piso 0). Si ya esta en el 0, o se bloquea tambien en la
+            vuelta, se queda donde esta y avisa de que hay que intentarlo
+            mas tarde.
+
+    config RUMBA_MISSION_BLOCK_S
+        int "Mision: segundos de obstaculo en la salida por intento fallido"
+        default 5
+        range 1 60
+        help
+            Un obstaculo en la salida mas corto que esto no cuenta como
+            intento. Con un obstaculo fijo, el bloqueo llega a los
+            RUMBA_MISSION_MAX_TRIES x este tiempo; debe quedar por debajo de
+            RUMBA_MISSION_TIMEOUT_S o saltara antes el tiempo maximo.
+
+    config RUMBA_POWER_SAVE
+        bool "Modo ahorro tras un rato sin ordenes"
+        default y
+        help
+            Sin ordenes durante RUMBA_POWER_IDLE_S con el robot en INACTIVO o
+            REPOSO, se apagan la OLED y el lector RFID, se deja de leer el
+            FC-51 y la telemetria se envia cada RUMBA_POWER_TB_PERIOD_S.
+            Cualquier orden del dashboard lo despierta; el RPC "ahorro" lo
+            activa o lo quita a mano. La WiFi sigue encendida.
+
+    config RUMBA_POWER_IDLE_S
+        int "Modo ahorro: segundos sin ordenes para entrar"
+        depends on RUMBA_POWER_SAVE
+        default 60
+        range 10 3600
+
+    config RUMBA_POWER_TB_PERIOD_S
+        int "Modo ahorro: segundos entre envios de telemetria"
+        depends on RUMBA_POWER_SAVE
+        default 60
+        range 5 600
+        help
+            En modo ahorro se usa este periodo si es mayor que periodo_s.
+            "periodo_actual" en la telemetria dice el que se esta usando.
+
 endmenu

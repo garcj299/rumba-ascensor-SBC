@@ -68,6 +68,21 @@ void display_show(const char *const lines[], int n)
     xSemaphoreGive(s_lock);
 }
 
+void display_set_on(bool on)
+{
+    if (!s_lock) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (on) {
+        ssd1306_display_on(&s_dev);
+    } else {
+        ssd1306_display_off(&s_dev);
+    }
+    xSemaphoreGive(s_lock);
+    ESP_LOGI(TAG, "Pantalla %s", on ? "encendida" : "apagada");
+}
+
 #else /* !CONFIG_RUMBA_USE_OLED: sin pantalla no se toca el bus I2C */
 
 void display_init(void)
@@ -78,6 +93,11 @@ void display_show(const char *const lines[], int n)
 {
     (void)lines;
     (void)n;
+}
+
+void display_set_on(bool on)
+{
+    (void)on;
 }
 
 #endif

@@ -12,6 +12,7 @@
 #include "ir_sensor.h"
 #include "mission_fsm.h"
 #include "notify.h"
+#include "power.h"
 #include "rfid.h"
 #include "tb_http.h"
 #include "telemetry.h"
@@ -33,6 +34,12 @@ static const char *TAG = "MISION";
 static mission_fsm_t s_fsm;
 static SemaphoreHandle_t s_lock;
 static mission_end_t s_last_end; /* por que se entro en REPOSO, para la OLED */
+/* Modo ahorro: desde cuando no pasa nada (ultima orden o cambio de estado)
+ * y si esta activo. Con s_lock. */
+static uint32_t s_idle_since_ms;
+#if CONFIG_RUMBA_POWER_SAVE
+static bool s_saving;
+#endif
 
 /* Milisegundos desde el arranque. Con uint32_t da la vuelta a los 49 dias;
  * mission_fsm solo resta tiempos, asi que no le afecta. */
@@ -56,6 +63,8 @@ static void show_state(void)
             [MISSION_END_COMPLETADA] = "Viaje completado",
             [MISSION_END_CANCELADA] = "Viaje cancelado",
             [MISSION_END_TIEMPO] = "Tiempo agotado",
+            [MISSION_END_BASE] = "En la base",
+            [MISSION_END_BLOQUEADO] = "Bloqueado",
         };
         snprintf(floor, sizeof(floor), "Piso %d", s_fsm.current);
         ui_show_status(mission_state_label(s_fsm.state), floor, ends[s_last_end]);
@@ -69,11 +78,21 @@ static void show_state(void)
 static void apply(const mission_output_t *out)
 {
     char text[NOTIFY_TEXT_MAX];
+    /* Bloqueo o intento fallido, antes que la solicitud al ascensor y el
+     * estado nuevo que provoca. */
+    if (mission_text_block(&s_fsm, out, text, sizeof(text))) {
+        ESP_LOGW(TAG, "%s", text);
+        notify_send(text);
+    }
+    if (out->block == MISSION_BLOCK_VUELTA) {
+        telemetry_set_int("piso_destino", s_fsm.floor); /* el 0: vuelta a la base */
+    }
     if (mission_text_elevator(&s_fsm, out->elevator, text, sizeof(text))) {
         ESP_LOGI(TAG, "%s", text);
         notify_send(text);
     }
     if (out->changed) {
+        s_idle_since_ms = now_ms();
         if (s_fsm.state == MISSION_REPOSO) {
             s_last_end = out->end;
             telemetry_set_bool("pausada", false);
@@ -91,6 +110,55 @@ static void apply(const mission_output_t *out)
     }
 }
 
+#if CONFIG_RUMBA_POWER_SAVE
+/* Entra en modo ahorro. why completa el aviso: "1 min sin ordenes"... Con
+ * s_lock tomado. */
+static void saving_enter(const char *why)
+{
+    char text[NOTIFY_TEXT_MAX];
+    s_saving = true;
+    power_set_saving(true);
+    snprintf(text, sizeof(text),
+             "AHORRO: %s en %s. Pantalla, lector RFID y sensor de obstáculos apagados; "
+             "telemetría cada %d s. Cualquier orden del dashboard lo despierta.",
+             why, mission_state_name(s_fsm.state), CONFIG_RUMBA_POWER_TB_PERIOD_S);
+    ESP_LOGI(TAG, "%s", text);
+    notify_send(text);
+}
+
+/* Sale del modo ahorro y vuelve a poner la pantalla de la mision. Con s_lock
+ * tomado. */
+static void saving_exit(const char *why)
+{
+    char text[NOTIFY_TEXT_MAX];
+    s_saving = false;
+    s_idle_since_ms = now_ms();
+    power_set_saving(false);
+    show_state();
+    snprintf(text, sizeof(text), "AHORRO desactivado: %s.", why);
+    ESP_LOGI(TAG, "%s", text);
+    notify_send(text);
+    buzzer_play(BUZZER_AVISO);
+}
+
+/* Cada tick: entra en ahorro si lleva el tiempo de menuconfig sin ordenes
+ * ni cambios y sin viaje en curso. Con s_lock tomado. */
+static void saving_check(void)
+{
+    if (s_saving || !power_saving_allowed() || mission_fsm_busy(&s_fsm)
+        || now_ms() - s_idle_since_ms < CONFIG_RUMBA_POWER_IDLE_S * 1000u) {
+        return;
+    }
+    char why[48];
+    if (CONFIG_RUMBA_POWER_IDLE_S % 60 == 0) {
+        snprintf(why, sizeof(why), "%d min sin órdenes", CONFIG_RUMBA_POWER_IDLE_S / 60);
+    } else {
+        snprintf(why, sizeof(why), "%d s sin órdenes", CONFIG_RUMBA_POWER_IDLE_S);
+    }
+    saving_enter(why);
+}
+#endif
+
 static void mission_task(void *arg)
 {
     uint32_t rfid_seq = 0;
@@ -106,6 +174,9 @@ static void mission_task(void *arg)
         if (in.tag_read && !out.changed && mission_fsm_busy(&s_fsm)) {
             show_state(); /* rfid acaba de poner su pantalla: se vuelve a la de la mision */
         }
+#if CONFIG_RUMBA_POWER_SAVE
+        saving_check();
+#endif
         xSemaphoreGive(s_lock);
     }
 }
@@ -121,8 +192,11 @@ void mission_init(void)
         .floor_ms = CONFIG_RUMBA_MISSION_FLOOR_MS,
         .timeout_ms = CONFIG_RUMBA_MISSION_TIMEOUT_S * 1000u,
         .beep_repeat_ms = BEEP_REPEAT_MS,
+        .block_ms = CONFIG_RUMBA_MISSION_BLOCK_S * 1000u,
+        .max_tries = CONFIG_RUMBA_MISSION_MAX_TRIES,
     };
     mission_fsm_init(&s_fsm, &timing, CONFIG_RUMBA_MISSION_MAX_FLOOR);
+    s_idle_since_ms = now_ms();
     telemetry_set_str("estado", mission_state_name(s_fsm.state));
     telemetry_set_bool("pausada", false);
 
@@ -133,10 +207,12 @@ void mission_init(void)
         return;
     }
     ESP_LOGI(TAG, "Mision lista (sin iniciar): pisos 0-%d, %d ms de viaje por piso, "
-             "inspeccion %d s, reintento %d s, maximo por estado %d s",
+             "inspeccion %d s, reintento %d s, maximo por estado %d s, bloqueo tras %d "
+             "intentos (salida: %d s por intento)",
              CONFIG_RUMBA_MISSION_MAX_FLOOR, CONFIG_RUMBA_MISSION_FLOOR_MS,
              CONFIG_RUMBA_MISSION_INSPECT_S, CONFIG_RUMBA_MISSION_RETRY_S,
-             CONFIG_RUMBA_MISSION_TIMEOUT_S);
+             CONFIG_RUMBA_MISSION_TIMEOUT_S, CONFIG_RUMBA_MISSION_MAX_TRIES,
+             CONFIG_RUMBA_MISSION_BLOCK_S);
 }
 
 bool mission_begin(void)
@@ -207,4 +283,43 @@ bool mission_toggle_pause(bool *paused)
     }
     xSemaphoreGive(s_lock);
     return ok;
+}
+
+void mission_wake(void)
+{
+    if (!s_lock) {
+        return;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    s_idle_since_ms = now_ms();
+#if CONFIG_RUMBA_POWER_SAVE
+    if (s_saving) {
+        saving_exit("orden del dashboard");
+    }
+#endif
+    xSemaphoreGive(s_lock);
+}
+
+bool mission_toggle_saving(bool *saving)
+{
+    *saving = false;
+#if CONFIG_RUMBA_POWER_SAVE
+    if (!s_lock) {
+        return false;
+    }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    bool ok = true;
+    if (s_saving) {
+        saving_exit("quitado desde el dashboard");
+    } else if (mission_fsm_busy(&s_fsm)) {
+        ok = false;
+    } else {
+        saving_enter("activado desde el dashboard");
+    }
+    *saving = s_saving;
+    xSemaphoreGive(s_lock);
+    return ok;
+#else
+    return false;
+#endif
 }

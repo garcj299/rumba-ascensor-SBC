@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
+#include "driver/gpio.h"
 #include "esp_log.h"
 #include "nvs.h"
 
@@ -25,11 +26,19 @@
 
 static const char *TAG = "RFID";
 
-/* Lo que llega a la tarea rfid: una etiqueta leida o la orden de olvidar. Asi
- * s_tags solo lo toca esa tarea y no hace falta mutex. */
+/* Lo que llega a la tarea rfid: una etiqueta leida, la orden de olvidar o la
+ * de apagar/encender el lector (modo ahorro). Asi s_tags y s_scanner solo los
+ * toca esa tarea y no hace falta mutex. */
+typedef enum {
+    RFID_MSG_READ = 0,
+    RFID_MSG_FORGET,
+    RFID_MSG_SLEEP,
+    RFID_MSG_WAKE,
+} rfid_msg_kind_t;
+
 typedef struct {
-    bool forget;
-    rfid_uid_t uid;
+    rfid_msg_kind_t kind;
+    rfid_uid_t uid; /* solo con RFID_MSG_READ */
 } rfid_msg_t;
 
 static const char *const NVS_KEYS[RFID_TAG_COUNT] = {
@@ -47,7 +56,7 @@ static volatile uint32_t s_read_stamp;
 static bool s_started;
 
 static rc522_driver_handle_t s_driver;
-static rc522_handle_t s_scanner;
+static rc522_handle_t s_scanner; /* NULL si el lector esta parado */
 
 /* ---- NVS: un blob por etiqueta, con el UID tal cual (rfid_uid_t) ---- */
 
@@ -148,20 +157,6 @@ static void handle_forget(void)
     ui_show_status("Etiquetas", "olvidadas", "Acerca la EXT.");
 }
 
-static void rfid_task(void *arg)
-{
-    rfid_msg_t msg;
-    while (1) {
-        if (xQueueReceive(s_queue, &msg, portMAX_DELAY) == pdTRUE) {
-            if (msg.forget) {
-                handle_forget();
-            } else {
-                handle_read(&msg.uid);
-            }
-        }
-    }
-}
-
 /* Callback de la libreria: solo copia el UID y lo pasa a la tarea rfid. */
 static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
@@ -169,7 +164,7 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t id, 
     const rc522_picc_t *picc = event->picc;
 
     if (picc->state == RC522_PICC_STATE_ACTIVE) {
-        rfid_msg_t msg = { .forget = false };
+        rfid_msg_t msg = { .kind = RFID_MSG_READ };
         msg.uid.len = picc->uid.length <= RFID_UID_MAX ? picc->uid.length : 0;
         memcpy(msg.uid.bytes, picc->uid.value, msg.uid.len);
         if (xQueueSend(s_queue, &msg, 0) != pdTRUE) {
@@ -177,6 +172,84 @@ static void on_picc_state_changed(void *arg, esp_event_base_t base, int32_t id, 
         }
     } else if (picc->state == RC522_PICC_STATE_IDLE && event->old_state >= RC522_PICC_STATE_ACTIVE) {
         ESP_LOGD(TAG, "Etiqueta retirada");
+    }
+}
+
+/* Crea el scanner sobre s_driver y lo arranca: reset del RC522 (por el pin
+ * RST si lo hay), inicializacion y a buscar etiquetas. Al arrancar y al
+ * salir del modo ahorro. */
+static esp_err_t scanner_start(void)
+{
+    rc522_config_t scanner_config = { .driver = s_driver };
+    esp_err_t err = rc522_create(&scanner_config, &s_scanner);
+    if (err == ESP_OK) {
+        err = rc522_register_events(s_scanner, RC522_EVENT_PICC_STATE_CHANGED,
+                                    on_picc_state_changed, NULL);
+    }
+    if (err == ESP_OK) {
+        err = rc522_start(s_scanner);
+    }
+    if (err != ESP_OK && s_scanner) {
+        rc522_destroy(s_scanner);
+        s_scanner = NULL;
+    }
+    return err;
+}
+
+/* Para el scanner (su tarea termina) y deja el RC522 en hard power-down. El
+ * driver y el bus SPI siguen instalados para volver a arrancarlo. */
+static void scanner_sleep(void)
+{
+    if (!s_scanner) {
+        return;
+    }
+    rc522_pause(s_scanner);
+    rc522_destroy(s_scanner); /* espera a que acabe su tarea */
+    s_scanner = NULL;
+#if CONFIG_RUMBA_RFID_RST_GPIO >= 0
+    gpio_set_level(CONFIG_RUMBA_RFID_RST_GPIO, 0); /* NRSTPD bajo = hard power-down */
+    ESP_LOGI(TAG, "RC522 apagado (hard power-down, RST=GPIO%d a 0)", CONFIG_RUMBA_RFID_RST_GPIO);
+#else
+    ESP_LOGI(TAG, "RC522 parado (sin pin RST: la antena sigue encendida)");
+#endif
+}
+
+static void scanner_wake(void)
+{
+    if (s_scanner || !s_driver) {
+        return;
+    }
+    /* rc522_start() hace el reset por el pin RST: lo sube y el RC522 arranca
+     * de cero (el power-down borra sus registros). */
+    esp_err_t err = scanner_start();
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "No se pudo volver a arrancar el RC522 (%s): sin lector", esp_err_to_name(err));
+        return;
+    }
+    ESP_LOGI(TAG, "RC522 encendido otra vez");
+}
+
+static void rfid_task(void *arg)
+{
+    rfid_msg_t msg;
+    while (1) {
+        if (xQueueReceive(s_queue, &msg, portMAX_DELAY) != pdTRUE) {
+            continue;
+        }
+        switch (msg.kind) {
+        case RFID_MSG_READ:
+            handle_read(&msg.uid);
+            break;
+        case RFID_MSG_FORGET:
+            handle_forget();
+            break;
+        case RFID_MSG_SLEEP:
+            scanner_sleep();
+            break;
+        case RFID_MSG_WAKE:
+            scanner_wake();
+            break;
+        }
     }
 }
 
@@ -192,9 +265,11 @@ void rfid_init(void)
     tags_load();
     log_saved_tags();
 
-    /* La cola antes que la tarea y que el lector (ver Gotchas del zumbador). */
+    /* La cola antes que la tarea y que el lector (ver Gotchas del zumbador).
+     * 4 KB de pila: al salir del modo ahorro esta tarea vuelve a arrancar el
+     * lector (rc522_create + rc522_start). */
     s_queue = xQueueCreate(QUEUE_LEN, sizeof(rfid_msg_t));
-    if (!s_queue || xTaskCreate(rfid_task, "rfid", 3072, NULL, 5, NULL) != pdPASS) {
+    if (!s_queue || xTaskCreate(rfid_task, "rfid", 4096, NULL, 5, NULL) != pdPASS) {
         ESP_LOGE(TAG, "No se pudo crear la tarea rfid: sin lector");
         return;
     }
@@ -222,18 +297,11 @@ void rfid_init(void)
         err = rc522_driver_install(s_driver);
     }
     if (err == ESP_OK) {
-        rc522_config_t scanner_config = { .driver = s_driver };
-        err = rc522_create(&scanner_config, &s_scanner);
-    }
-    if (err == ESP_OK) {
-        err = rc522_register_events(s_scanner, RC522_EVENT_PICC_STATE_CHANGED,
-                                    on_picc_state_changed, NULL);
-    }
-    if (err == ESP_OK) {
-        err = rc522_start(s_scanner);
+        err = scanner_start();
     }
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "No se pudo arrancar el RC522 (%s): sin lector", esp_err_to_name(err));
+        s_driver = NULL; /* el modo ahorro no intentara encenderlo */
         return;
     }
     ESP_LOGI(TAG, "RC522 listo (SCK=%d MISO=%d MOSI=%d CS=%d RST=%d)",
@@ -264,7 +332,16 @@ void rfid_forget(void)
     if (!s_queue) {
         return;
     }
-    rfid_msg_t msg = { .forget = true };
+    rfid_msg_t msg = { .kind = RFID_MSG_FORGET };
+    xQueueSend(s_queue, &msg, portMAX_DELAY);
+}
+
+void rfid_set_active(bool active)
+{
+    if (!s_queue) {
+        return;
+    }
+    rfid_msg_t msg = { .kind = active ? RFID_MSG_WAKE : RFID_MSG_SLEEP };
     xQueueSend(s_queue, &msg, portMAX_DELAY);
 }
 
@@ -286,6 +363,11 @@ bool rfid_poll(uint32_t *seq, rfid_tag_t *tag)
 
 void rfid_forget(void)
 {
+}
+
+void rfid_set_active(bool active)
+{
+    (void)active;
 }
 
 #endif

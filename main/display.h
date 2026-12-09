@@ -7,6 +7,8 @@
  */
 #pragma once
 
+#include <stdbool.h>
+
 #define DISPLAY_ROWS 8
 #define DISPLAY_COLS 16
 
@@ -18,6 +20,11 @@ void display_init(void);
  * linea NULL tambien sale en blanco). Cada linea se ajusta con
  * display_fit_line(). Antes de display_init() no hace nada. */
 void display_show(const char *const lines[], int n);
+
+/* Enciende o apaga la pantalla (modo ahorro). Apagada, el SSD1306 queda en
+ * reposo (unos uA): display_show() sigue escribiendo en su memoria y se ve al
+ * encenderla. Antes de display_init() no hace nada. */
+void display_set_on(bool on);
 
 /* Ajusta in (NULL = vacia) a una fila: corta a DISPLAY_COLS caracteres,
  * rellena con espacios y termina en '\0'. La fuente solo tiene ASCII

@@ -27,7 +27,9 @@ static const char *TAG = "IR";
 
 /* Lo escribe solo la tarea ir_sensor; lo leen las demas. */
 static volatile bool s_blocked;
+static volatile bool s_active = true; /* false en modo ahorro */
 static bool s_started;
+static TaskHandle_t s_task;
 
 /* Lectura del pin traducida a "hay obstaculo", segun la polaridad. */
 static bool read_blocked(void)
@@ -49,6 +51,18 @@ static void ir_sensor_task(void *arg)
     ir_debounce_t d;
     ir_debounce_init(&d, s_blocked);
     while (1) {
+        if (!s_active) {
+            /* Modo ahorro: dormida hasta ir_sensor_set_active(true). Al
+             * volver, lectura nueva como punto de partida (como al
+             * arrancar). */
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+            bool now = read_blocked();
+            ir_debounce_init(&d, now);
+            if (now != s_blocked) {
+                publish(now);
+            }
+            continue;
+        }
         vTaskDelay(pdMS_TO_TICKS(POLL_MS));
         if (ir_debounce_update(&d, read_blocked())) {
             publish(d.stable);
@@ -79,7 +93,7 @@ void ir_sensor_init(void)
      * 60 ms si justo estaba rebotando. */
     publish(read_blocked());
 
-    if (xTaskCreate(ir_sensor_task, "ir_sensor", 2560, NULL, 5, NULL) != pdPASS) {
+    if (xTaskCreate(ir_sensor_task, "ir_sensor", 2560, NULL, 5, &s_task) != pdPASS) {
         ESP_LOGE(TAG, "No se pudo crear la tarea del FC-51: sin sensor de obstaculos");
     }
 }
@@ -87,6 +101,18 @@ void ir_sensor_init(void)
 bool ir_sensor_blocked(void)
 {
     return s_blocked;
+}
+
+void ir_sensor_set_active(bool active)
+{
+    if (!s_task || active == s_active) {
+        return;
+    }
+    s_active = active;
+    if (active) {
+        xTaskNotifyGive(s_task);
+    }
+    ESP_LOGI(TAG, "Lectura del FC-51 %s", active ? "reanudada" : "parada (modo ahorro)");
 }
 
 #else /* !CONFIG_RUMBA_USE_IR: no se toca el pin y nunca hay obstaculo */
@@ -98,6 +124,11 @@ void ir_sensor_init(void)
 bool ir_sensor_blocked(void)
 {
     return false;
+}
+
+void ir_sensor_set_active(bool active)
+{
+    (void)active;
 }
 
 #endif

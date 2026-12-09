@@ -25,6 +25,7 @@
 #define RPC_GO             "irPiso"
 #define RPC_PAUSE          "pausa"
 #define RPC_CANCEL         "cancelar"
+#define RPC_SAVING         "ahorro"
 #define POLL_TIMEOUT_MS    20000
 #define STR_(x) #x
 #define STR(x)  STR_(x)
@@ -256,6 +257,22 @@ static void handle_cancel(long id)
                                : "{\"result\":\"no hay viaje en curso\"}");
 }
 
+/* Orden "ahorro": activa el modo ahorro o lo quita (ver power.h). */
+static void handle_saving(long id)
+{
+#if CONFIG_RUMBA_POWER_SAVE
+    bool saving;
+    if (!mission_toggle_saving(&saving)) {
+        reply(id, "{\"result\":\"rechazada: hay un viaje en curso\"}");
+        return;
+    }
+    reply(id, saving ? "{\"result\":\"modo ahorro activado\"}"
+                     : "{\"result\":\"modo ahorro desactivado\"}");
+#else
+    reply(id, "{\"result\":\"rechazada: modo ahorro desactivado en menuconfig\"}");
+#endif
+}
+
 static void tb_rpc_task(void *arg)
 {
     char body[256];
@@ -284,6 +301,13 @@ static void tb_rpc_task(void *arg)
             continue;
         }
         ESP_LOGI(TAG, "Orden %ld de ThingsBoard: %s", id, method);
+        if (strcmp(method, RPC_SAVING) == 0) {
+            handle_saving(id);
+            continue;
+        }
+        /* Cualquier otra orden despierta al robot del modo ahorro (OLED,
+         * lector y FC-51 otra vez en marcha) antes de atenderla. */
+        mission_wake();
         if (strcmp(method, RPC_BUZZER) == 0) {
             handle_buzzer(id, body);
             continue;

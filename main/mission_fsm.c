@@ -16,6 +16,7 @@ static void enter(mission_fsm_t *m, mission_state_t s, uint32_t now_ms, mission_
     m->state = s;
     m->since_ms = now_ms;
     m->last_beep_ms = now_ms;
+    m->try_since_ms = now_ms;
     m->door_closed = false;
     out->changed = true;
 }
@@ -25,7 +26,38 @@ static void finish(mission_fsm_t *m, mission_end_t end, uint32_t now_ms, mission
     out->end = end;
     out->end_state = m->state;
     m->paused = false;
+    m->returning = false;
+    m->tries = 0;
     enter(m, MISSION_REPOSO, now_ms, out);
+}
+
+/* max_tries intentos fallidos al entrar (exiting false) o al salir. Si no
+ * esta en el 0 ni volvia ya, vuelve a la base; si no, aborta. */
+static void blocked(mission_fsm_t *m, bool exiting, uint32_t now_ms, mission_output_t *out)
+{
+    out->block_exiting = exiting;
+    out->block_returning = m->returning;
+    out->beep = MISSION_BEEP_ERROR;
+    m->tries = 0;
+    if (m->returning || m->current == 0) {
+        out->block = MISSION_BLOCK_ABORTO;
+        finish(m, MISSION_END_BLOQUEADO, now_ms, out);
+        return;
+    }
+    out->block = MISSION_BLOCK_VUELTA;
+    m->returning = true;
+    m->origin = m->current;
+    m->floor = 0;
+    m->travel_ms = m->timing.floor_ms * (uint32_t)m->current;
+    if (exiting) {
+        /* Sigue dentro de la cabina: nuevo destino el 0. Como al entrar,
+         * la etiqueta INTERIOR confirma que esta dentro; entonces pide el
+         * piso al ascensor y viaja con su tiempo (ENTRANDO -> VIAJANDO). */
+        enter(m, MISSION_ENTRANDO, now_ms, out);
+    } else {
+        /* En la puerta: vuelve a llamar al ascensor, ahora para ir al 0. */
+        enter(m, MISSION_EN_PUERTA, now_ms, out);
+    }
 }
 
 static bool waits_outside(mission_state_t s)
@@ -92,8 +124,11 @@ mission_go_t mission_fsm_go(mission_fsm_t *m, int floor, uint32_t now_ms, missio
     }
     m->origin = m->current;
     m->floor = floor;
+    m->trip_floor = floor;
     m->travel_ms = m->timing.floor_ms * (uint32_t)abs(floor - m->current);
     m->paused = false;
+    m->returning = false;
+    m->tries = 0;
     enter(m, MISSION_HACIA_ASCENSOR, now_ms, out);
     out->beep = MISSION_BEEP_AVISO;
     return MISSION_GO_OK;
@@ -121,6 +156,7 @@ bool mission_fsm_toggle_pause(mission_fsm_t *m, uint32_t now_ms, bool *paused)
         uint32_t stopped = now_ms - m->paused_at_ms;
         m->since_ms += stopped;
         m->last_beep_ms += stopped;
+        m->try_since_ms += stopped;
         m->paused = false;
     } else {
         m->paused = true;
@@ -163,6 +199,11 @@ void mission_fsm_step(mission_fsm_t *m, const mission_inputs_t *in, uint32_t now
         break;
     case MISSION_INSPECCION:
         if (in->ir_blocked) {
+            m->tries++;
+            if (m->tries >= m->timing.max_tries) {
+                blocked(m, false, now_ms, out);
+                return;
+            }
             enter(m, MISSION_CABINA_OCUPADA, now_ms, out);
             out->beep = MISSION_BEEP_ERROR;
         } else if (elapsed >= m->timing.inspect_ms) {
@@ -176,6 +217,7 @@ void mission_fsm_step(mission_fsm_t *m, const mission_inputs_t *in, uint32_t now
         return;
     case MISSION_ENTRANDO:
         if (tag_int) {
+            m->tries = 0;
             out->elevator = MISSION_ELEVATOR_DESTINO;
             enter(m, MISSION_VIAJANDO, now_ms, out);
             out->beep = MISSION_BEEP_ENTRADA;
@@ -185,6 +227,7 @@ void mission_fsm_step(mission_fsm_t *m, const mission_inputs_t *in, uint32_t now
     case MISSION_VIAJANDO:
         if (elapsed >= m->travel_ms) {
             m->current = m->floor;
+            m->tries = 0; /* empiezan los intentos de salida */
             out->elevator = MISSION_ELEVATOR_LLEGADA;
             enter(m, MISSION_ESPERANDO_APERTURA, now_ms, out);
             m->door_closed = in->ir_blocked; /* ya cerrada al llegar */
@@ -202,7 +245,7 @@ void mission_fsm_step(mission_fsm_t *m, const mission_inputs_t *in, uint32_t now
         break;
     case MISSION_SALIDA:
         if (tag_ext) {
-            finish(m, MISSION_END_COMPLETADA, now_ms, out);
+            finish(m, m->returning ? MISSION_END_BASE : MISSION_END_COMPLETADA, now_ms, out);
             out->beep = MISSION_BEEP_AVISO;
             return;
         }
@@ -216,6 +259,19 @@ void mission_fsm_step(mission_fsm_t *m, const mission_inputs_t *in, uint32_t now
         if (!in->ir_blocked) {
             enter(m, MISSION_SALIDA, now_ms, out);
             return;
+        }
+        if (now_ms - m->try_since_ms >= m->timing.block_ms) {
+            /* block_ms seguidos sin poder salir: un intento fallido. */
+            m->try_since_ms = now_ms;
+            m->tries++;
+            if (m->tries >= m->timing.max_tries) {
+                blocked(m, true, now_ms, out);
+                return;
+            }
+            out->try_failed = m->tries;
+            m->last_beep_ms = now_ms;
+            out->beep = MISSION_BEEP_ERROR;
+            break;
         }
         if (now_ms - m->last_beep_ms >= m->timing.beep_repeat_ms) {
             m->last_beep_ms = now_ms;
@@ -307,6 +363,12 @@ void mission_text_state(const mission_fsm_t *m, const mission_output_t *out, cha
         } else if (out->end == MISSION_END_TIEMPO) {
             snprintf(buf, len, "%s: viaje abortado, %u s sin avanzar en %s. Piso actual: %d.",
                      name, timeout_s, mission_state_name(out->end_state), m->current);
+        } else if (out->end == MISSION_END_BASE) {
+            snprintf(buf, len, "%s: de vuelta en la base (piso 0) tras el bloqueo. El viaje al "
+                     "piso %d no se ha completado: inténtalo más tarde.", name, m->trip_floor);
+        } else if (out->end == MISSION_END_BLOQUEADO) {
+            snprintf(buf, len, "%s: viaje abortado por bloqueo. Piso actual: %d.", name,
+                     m->current);
         } else {
             snprintf(buf, len, "%s: robot en reposo en el piso %d.", name, m->current);
         }
@@ -327,15 +389,27 @@ void mission_text_state(const mission_fsm_t *m, const mission_output_t *out, cha
                  name, inspect_s);
         break;
     case MISSION_CABINA_OCUPADA:
-        snprintf(buf, len, "%s: cabina ocupada, reintentando en %u s.", name, retry_s);
+        snprintf(buf, len, "%s: cabina ocupada (intento %d de %d), reintentando en %u s.", name,
+                 m->tries, m->timing.max_tries, retry_s);
         break;
     case MISSION_ENTRANDO:
-        snprintf(buf, len, "%s: cabina libre, entrando en el ascensor.", name);
+        if (m->returning && m->prev == MISSION_OBSTACULO_SALIDA) {
+            snprintf(buf, len, "%s: nuevo destino, piso 0 (la base). Dentro de la cabina en el "
+                     "piso %d: esperando la etiqueta interior para pedir el piso 0.", name,
+                     m->origin);
+        } else {
+            snprintf(buf, len, "%s: cabina libre, entrando en el ascensor.", name);
+        }
         break;
     case MISSION_VIAJANDO: {
         const int floors = abs(m->floor - m->origin);
         char secs[16];
         format_seconds(m->travel_ms, secs, sizeof(secs));
+        if (m->returning) {
+            snprintf(buf, len, "%s: volviendo a la base. Bajando del piso %d al 0 (%d %s, %s)...",
+                     name, m->origin, floors, floors == 1 ? "piso" : "pisos", secs);
+            break;
+        }
         snprintf(buf, len, "%s: dentro de la cabina (etiqueta interior). "
                  "%s del piso %d al %d (%d %s, %s)...", name,
                  m->floor > m->origin ? "Subiendo" : "Bajando", m->origin, m->floor, floors,
@@ -361,6 +435,48 @@ void mission_text_state(const mission_fsm_t *m, const mission_output_t *out, cha
         snprintf(buf, len, "%s", name);
         break;
     }
+}
+
+bool mission_text_block(const mission_fsm_t *m, const mission_output_t *out, char *buf,
+                        size_t len)
+{
+    char secs[16];
+    if (out->block == MISSION_BLOCK_NONE) {
+        if (out->try_failed <= 0) {
+            if (len > 0) {
+                buf[0] = '\0';
+            }
+            return false;
+        }
+        format_seconds(m->timing.block_ms, secs, sizeof(secs));
+        snprintf(buf, len, "SALIDA: obstáculo durante %s, intento de salida %d de %d fallido.",
+                 secs, out->try_failed, m->timing.max_tries);
+        return true;
+    }
+    const char *what = out->block_exiting ? "salir de la cabina" : "entrar en el ascensor";
+    if (out->block == MISSION_BLOCK_VUELTA) {
+        /* m ya apunta a la vuelta: origin es el piso del bloqueo. */
+        if (out->block_exiting) {
+            snprintf(buf, len, "BLOQUEO: %d intentos fallidos al %s en el piso %d. Nuevo "
+                     "destino: piso 0 (la base), en el ascensor.", m->timing.max_tries, what,
+                     m->origin);
+        } else {
+            snprintf(buf, len, "BLOQUEO: %d intentos fallidos al %s en el piso %d. Viaje al piso "
+                     "%d abortado; volviendo a la base (piso 0).", m->timing.max_tries, what,
+                     m->origin, m->trip_floor);
+        }
+        return true;
+    }
+    const char *where = out->block_exiting ? "dentro de la cabina" : "en la puerta del ascensor";
+    if (out->block_returning) {
+        snprintf(buf, len, "BLOQUEO: %d intentos fallidos al %s en el piso %d, también en la "
+                 "vuelta a la base. Se queda %s en el piso %d: inténtalo más tarde.",
+                 m->timing.max_tries, what, m->current, where, m->current);
+    } else {
+        snprintf(buf, len, "BLOQUEO: %d intentos fallidos al %s en el piso 0 (la base). Viaje "
+                 "abortado; se queda %s: inténtalo más tarde.", m->timing.max_tries, what, where);
+    }
+    return true;
 }
 
 bool mission_text_elevator(const mission_fsm_t *m, mission_elevator_t e, char *buf, size_t len)

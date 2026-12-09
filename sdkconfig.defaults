@@ -30,3 +30,8 @@ CONFIG_RESET_GPIO=-1
 # desplaza 2 columnas a la derecha (tipico de los controladores de 132
 # columnas como el SH1106). Si sigue cortado o se pasa, ajustar aqui.
 CONFIG_OFFSETX=2
+
+# --- Ahorro de energia ---
+# Gestion de energia de ESP-IDF para el DFS: la CPU baja a 80 MHz cuando no
+# hay carga (main/power.c). Sin light sleep ni deep sleep.
+CONFIG_PM_ENABLE=y

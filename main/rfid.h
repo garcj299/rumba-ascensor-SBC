@@ -13,6 +13,9 @@
  */
 #pragma once
 
+#include <stdbool.h>
+#include <stdint.h>
+
 #include "rfid_tags.h"
 
 /* Carga las etiquetas guardadas y arranca el lector. Una sola vez, al
@@ -33,3 +36,10 @@ bool rfid_poll(uint32_t *seq, rfid_tag_t *tag);
 /* Borra las dos etiquetas guardadas: las dos siguientes que se lean seran
  * las nuevas EXTERIOR e INTERIOR. */
 void rfid_forget(void);
+
+/* Modo ahorro: con false para el lector y lo deja en hard power-down (pin
+ * RST a nivel bajo: unos 5 uA segun el datasheet, sin campo de RF); con true
+ * lo vuelve a arrancar desde cero. Lo hace la tarea rfid, sin bloquear a
+ * quien llama. Con RUMBA_RFID_RST_GPIO a -1 solo deja de buscar etiquetas (la
+ * antena sigue encendida). */
+void rfid_set_active(bool active);

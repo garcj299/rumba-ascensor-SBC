@@ -14,7 +14,20 @@ static const char *TAG = "TB_HTTP";
 
 /* Periodo de envio en segundos; lo cambia tb_attr desde otra tarea. */
 static volatile int s_period_s = CONFIG_TB_PERIOD_S;
+static volatile bool s_saving; /* modo ahorro: periodo mas largo */
 static TaskHandle_t s_task;
+
+/* El periodo que se usa de verdad: el de periodo_s o, en modo ahorro, el
+ * de ahorro si es mayor. */
+static int period_in_use(void)
+{
+#if CONFIG_RUMBA_POWER_SAVE
+    if (s_saving && CONFIG_RUMBA_POWER_TB_PERIOD_S > s_period_s) {
+        return CONFIG_RUMBA_POWER_TB_PERIOD_S;
+    }
+#endif
+    return s_period_s;
+}
 
 bool tb_http_send_telemetry(const char *json)
 {
@@ -51,8 +64,8 @@ static void tb_http_task(void *arg)
     while (1) {
         /* Espera un periodo, o menos si tb_http_send_now() nos despierta:
          * asi un periodo nuevo o un cambio de estado salen en el acto. */
-        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(s_period_s * 1000));
-        telemetry_set_int("periodo_actual", s_period_s);
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(period_in_use() * 1000));
+        telemetry_set_int("periodo_actual", period_in_use());
         if (telemetry_to_json(json, sizeof(json)) < 0) {
             ESP_LOGE(TAG, "La telemetria no cabe en %d bytes: no se envia", (int)sizeof(json));
             continue;
@@ -65,6 +78,11 @@ void tb_http_start(void)
 {
     /* La copia de la tabla de telemetria (~1 KB) va en la pila. */
     xTaskCreate(tb_http_task, "tb_http", 6144, NULL, 5, &s_task);
+}
+
+void tb_http_set_saving(bool on)
+{
+    s_saving = on;
 }
 
 void tb_http_send_now(void)
