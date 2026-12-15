@@ -5,7 +5,7 @@ ETSI Sistemas Informáticos · Universidad Politécnica de Madrid
 
 ## 1. Grupo: SBC26M09
 
-**Espacio de trabajo:** **PENDIENTE: enlace de SharePoint**
+**Espacio de trabajo:** [SharePoint SBC26M09](https://upm365.sharepoint.com/sites/SBC26M09)
 
 | Miembro | Nombre y apellidos |
 | --- | --- |
@@ -117,14 +117,14 @@ El pin IRQ del RC522 queda sin conectar. Más detalles en [`PINES.md`](PINES.md)
 
 ## 7. Casos de uso y vídeos demostrativos
 
-**🎬 PENDIENTE: enlace al vídeo general en SharePoint**
+**🎬 [Vídeo general del proyecto en SharePoint](https://upm365.sharepoint.com/:f:/s/SBC26M09/IgB8BWE2cZKpR787hUXnJz0zAfeS0z5wYx3SE4GpWLy1J1A?e=FL4xhi)**
 
 El vídeo muestra los casos más relevantes del proyecto, con el viaje completo (CU-04) como función principal. La tabla indica el minuto de cada uno; el resto están implementados, pero no salen en el vídeo.
 
 | ID | Caso de uso | Acción del usuario o evento | Resultado esperado | Vídeo (MM:SS) | Evidencia visual |
 | --- | --- | --- | --- | :---: | --- |
-| CU-01 | Configurar la WiFi | Sin red conocida, conectarse al punto de acceso `espXXXX`, abrir `http://192.168.4.1`, elegir red y escribir la contraseña | Guarda la red, reinicia y se conecta a ella | — | No incluido en el vídeo |
-| CU-02 | Supervisar el robot | Abrir el dashboard y cambiar el atributo `periodo_s` | Se ven estado, pisos y último aviso; el envío cambia de ritmo al momento | desde 00:39 | Dashboard |
+| CU-01 | Configurar la WiFi | Sin red conocida, conectarse al punto de acceso `espXXXX`, abrir `http://192.168.4.1`, elegir red y escribir la contraseña | Guarda la red, reinicia y se conecta a ella | — | No incluido en el vídeo; [captura del portal](#81-punto-de-acceso-y-configuración) |
+| CU-02 | Supervisar el robot | Abrir el dashboard y cambiar el periodo de envío | Se ven estado, pisos y último aviso; el envío cambia de ritmo al momento | desde 00:39 | Dashboard |
 | CU-03 | Iniciar la misión | Pulsar **Iniciar misión** | Pasa de `INACTIVO` a `REPOSO` en el piso 0, con un pitido | desde 00:39 | Dashboard y OLED |
 | CU-04 | Viajar a otro piso | Pulsar **Ir a piso** y completar el recorrido con las dos etiquetas y la puerta | Llama, inspecciona, entra, viaja y sale; termina en `REPOSO` en el piso pedido | 00:52–02:11 | Etiquetas RFID, sensor infrarrojo, zumbador y OLED |
 | CU-05 | Recibir avisos en Telegram | Cualquier cambio de estado durante un viaje | Llega un mensaje por cada estado y por cada comunicación con el ascensor | — | No incluido en el vídeo; [captura del chat](#83-telegram) |
@@ -135,7 +135,7 @@ El vídeo muestra los casos más relevantes del proyecto, con el viaje completo 
 | CU-10 | Pausar, reanudar y cancelar | Pulsar esos botones durante un viaje | El viaje se congela y sigue donde estaba; al cancelar, `REPOSO` | — | No incluido en el vídeo |
 | CU-11 | Rechazar una orden no válida | Pedir el piso actual, uno fuera de rango o un viaje con otro en curso | No hace nada y el dashboard enseña el motivo | — | No incluido en el vídeo |
 | CU-12 | Actualizar el firmware (OTA) | Asignar una versión nueva en ThingsBoard y pulsar **Comprobar firmware** | Descarga, instala, reinicia y confirma la versión nueva | — | No incluido en el vídeo |
-| CU-13 | Ahorrar energía | Esperar 1 minuto sin órdenes, o pulsar **Modo ahorro** | Apaga pantalla y lector; cualquier orden lo despierta | desde 00:00 | OLED |
+| CU-13 | Ahorrar energía | Esperar 1 minuto sin órdenes | Apaga pantalla y lector; cualquier orden lo despierta | desde 00:00 | OLED |
 | CU-14 | Registrar las etiquetas | Acercar dos etiquetas con la memoria vacía | Guarda la primera como exterior y la segunda como interior | — | No incluido en el vídeo |
 | CU-15 | Abortar por tiempo | No hacer nada durante 60 s en un estado que espera | Aborta el viaje y vuelve a `REPOSO` | — | No incluido en el vídeo |
 
@@ -171,19 +171,27 @@ El vídeo muestra los casos más relevantes del proyecto, con el viaje completo 
 
 ### 8.1. Punto de acceso y configuración
 
-**PENDIENTE: captura del portal web (`docs/img/portal-ap.png`)**
+<img src="docs/img/portal-ap.jpg" alt="Portal web del ESP32 para elegir la red WiFi" width="720">
 
 Si el ESP32 no tiene red guardada o no consigue conectarse, crea el punto de acceso abierto `espXXXX`. En `http://192.168.4.1` se elige una red, se escribe su contraseña y el ESP32 la guarda en `wifi.txt` (partición SPIFFS) y reinicia.
 
 ### 8.2. Plataforma IoT: paneles y reglas
 
-**PENDIENTE: captura del dashboard (`docs/img/dashboard.png`)**
+![Dashboard de ThingsBoard con el robot en reposo y en modo ahorro](docs/img/dashboard.jpg)
 
-Una tarjeta enseña el estado, el piso actual y el de destino, la pausa, el modo ahorro y el último aviso. Sus botones mandan las órdenes y muestran la respuesta del ESP32: Iniciar misión, Ir a piso, Pausar/Reanudar, Cancelar y Modo ahorro.
+La tarjeta principal enseña el estado, el piso actual y el de destino, la pausa y el último aviso. Sus botones mandan las órdenes y muestran la respuesta del ESP32: Iniciar misión, Pausar/Reanudar, Cancelar misión e Ir a piso. Alrededor están la versión instalada, el estado de la OTA, la prueba del zumbador y el periodo de envío.
 
-**PENDIENTE: captura de la rule chain `Telegram Mision` (`docs/img/rule-chain.png`)**
+En la captura, el periodo elegido es de 5 s, pero el actual es de 60 s porque el robot está en modo ahorro.
 
-La regla deja pasar solo la telemetría que lleva un `mensaje`, le da formato y la envía a la API de Telegram. Cómo montarla: [manual técnico](docs/manual-tecnico.md#en-thingsboard-2).
+Los avisos llegan a Telegram con dos rule chains. La principal guarda la telemetría y además la pasa a `Telegram Mision`:
+
+![Rule chain principal de ThingsBoard](docs/img/rule-chain-root.jpg)
+
+`Telegram Mision` deja pasar solo la telemetría que lleva un `mensaje`, le da formato y la envía a la API de Telegram:
+
+![Rule chain Telegram Mision](docs/img/rule-chain-telegram.jpg)
+
+Cómo montarlas: [manual técnico](docs/manual-tecnico.md#en-thingsboard-2).
 
 ### 8.3. Telegram
 
@@ -269,7 +277,7 @@ Cada miembro ha dedicado unas 4 horas semanales durante 5 semanas.
 
 | Software | Versión | Uso |
 | --- | --- | --- |
-| Visual Studio Code con la extensión ESP-IDF | ND | IDE |
+| Visual Studio Code con la extensión ESP-IDF | 1.149.0 (extensión 1.11.2) | IDE |
 | [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/) | 6.1 | Framework (incluye FreeRTOS) |
 | [abobija/rc522](https://components.espressif.com/components/abobija/rc522) | 4.0.1 | Lector RFID. Se descarga sola al compilar |
 | [nopnop2002/esp-idf-ssd1306](https://github.com/nopnop2002/esp-idf-ssd1306) | ND (copia en [`components/ssd1306`](components/ssd1306/)) | Pantalla OLED |
