@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1320 640" width="1320" height="640" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
+<defs>
+<marker id="arrow" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L12,5 L0,10 z" fill="#3b5471"/></marker>
+<marker id="diam" markerWidth="20" markerHeight="12" refX="0" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,6 L10,0 L20,6 L10,12 z" fill="#3b5471"/></marker>
+</defs>
+<text x="660.0" y="38" font-size="26" text-anchor="middle" fill="#111">bdd [Sistema] Rumba Ascensor: definición de bloques</text>
+<rect x="530" y="70" width="260" height="70" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="660.0" y="100.0" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="660.0" y="121.2" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Sistema Rumba Ascensor</text>
+<rect x="330" y="235" width="260" height="80" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="460.0" y="259.5" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="460.0" y="280.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Robot</text>
+<text x="460.0" y="301.7" font-size="16" text-anchor="middle" fill="#111">nodo único, sin motores</text>
+<rect x="760" y="235" width="290" height="80" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="905.0" y="259.5" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="905.0" y="280.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Etiqueta RFID pasiva</text>
+<text x="905.0" y="301.7" font-size="16" text-anchor="middle" fill="#111">13,56 MHz · exterior e interior</text>
+<polyline points="600,140 600,188 460,188 460,235" fill="none" stroke="#3b5471" stroke-width="1.8" marker-start="url(#diam)"/>
+<polyline points="720,140 720,188 905,188 905,235" fill="none" stroke="#3b5471" stroke-width="1.8" marker-start="url(#diam)"/>
+<text x="472" y="222" font-size="16" text-anchor="start" fill="#111">1</text>
+<text x="917" y="222" font-size="16" text-anchor="start" fill="#111">2</text>
+<polyline points="460,315 460,400" fill="none" stroke="#3b5471" stroke-width="1.8" marker-start="url(#diam)"/>
+<polyline points="127.5,400 1192.5,400" fill="none" stroke="#3b5471" stroke-width="1.8"/>
+<polyline points="127.5,400 127.5,460" fill="none" stroke="#3b5471" stroke-width="1.8"/>
+<text x="137.5" y="448" font-size="16" text-anchor="start" fill="#111">1</text>
+<rect x="30.0" y="460" width="195" height="84" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="127.5" y="486.5" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="127.5" y="507.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">ESP32 DevKit-C</text>
+<text x="127.5" y="528.7" font-size="16" text-anchor="middle" fill="#111">WROOM-32 · WiFi</text>
+<polyline points="340.5,400 340.5,460" fill="none" stroke="#3b5471" stroke-width="1.8"/>
+<text x="350.5" y="448" font-size="16" text-anchor="start" fill="#111">1</text>
+<rect x="243.0" y="460" width="195" height="84" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="340.5" y="486.5" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="340.5" y="507.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Lector RC522</text>
+<text x="340.5" y="528.7" font-size="16" text-anchor="middle" fill="#111">SPI</text>
+<polyline points="553.5,400 553.5,460" fill="none" stroke="#3b5471" stroke-width="1.8"/>
+<text x="563.5" y="448" font-size="16" text-anchor="start" fill="#111">1</text>
+<rect x="456.0" y="460" width="195" height="84" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="553.5" y="486.5" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="553.5" y="507.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Sensor FC-51</text>
+<text x="553.5" y="528.7" font-size="16" text-anchor="middle" fill="#111">IR · digital</text>
+<polyline points="766.5,400 766.5,460" fill="none" stroke="#3b5471" stroke-width="1.8"/>
+<text x="776.5" y="448" font-size="16" text-anchor="start" fill="#111">1</text>
+<rect x="669.0" y="460" width="195" height="84" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="766.5" y="486.5" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="766.5" y="507.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">OLED SSD1306</text>
+<text x="766.5" y="528.7" font-size="16" text-anchor="middle" fill="#111">I²C · 128×64</text>
+<polyline points="979.5,400 979.5,460" fill="none" stroke="#3b5471" stroke-width="1.8"/>
+<text x="989.5" y="448" font-size="16" text-anchor="start" fill="#111">1</text>
+<rect x="882.0" y="460" width="195" height="84" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="979.5" y="486.5" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="979.5" y="507.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Zumbador KEPO</text>
+<text x="979.5" y="528.7" font-size="16" text-anchor="middle" fill="#111">activo · digital</text>
+<polyline points="1192.5,400 1192.5,460" fill="none" stroke="#3b5471" stroke-width="1.8"/>
+<text x="1202.5" y="448" font-size="16" text-anchor="start" fill="#111">1</text>
+<rect x="1095.0" y="460" width="195" height="84" rx="0" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="1192.5" y="486.5" font-size="16" text-anchor="middle" fill="#111">«block»</text>
+<text x="1192.5" y="507.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Firmware</text>
+<text x="1192.5" y="528.7" font-size="16" text-anchor="middle" fill="#111">C · ESP-IDF v6.1</text>
+<text x="660" y="600" font-size="15" text-anchor="middle" fill="#111" font-style="italic">Rombo relleno: composición (el bloque de arriba está formado por los de abajo).</text>
+</svg>

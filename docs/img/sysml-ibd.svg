@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1620 600" width="1620" height="600" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
+<defs>
+<marker id="arrow" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L12,5 L0,10 z" fill="#3b5471"/></marker>
+<marker id="diam" markerWidth="20" markerHeight="12" refX="0" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,6 L10,0 L20,6 L10,12 z" fill="#3b5471"/></marker>
+</defs>
+<text x="810.0" y="38" font-size="26" text-anchor="middle" fill="#111">ibd [Sistema] Rumba Ascensor: interfaces y flujos</text>
+<rect x="300" y="70" width="600" height="470" fill="none" stroke="#3b5471" stroke-width="1.5"/>
+<text x="600.0" y="96" font-size="18" text-anchor="middle" fill="#111">robot : Robot</text>
+<rect x="670" y="120" width="200" height="390" rx="10" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="770.0" y="278.4" font-size="16" text-anchor="middle" fill="#111">esp32 : ESP32</text>
+<text x="770.0" y="299.5" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Firmware</text>
+<text x="770.0" y="320.6" font-size="16" text-anchor="middle" fill="#111">misión, telemetría,</text>
+<text x="770.0" y="341.7" font-size="16" text-anchor="middle" fill="#111">órdenes, avisos,</text>
+<text x="770.0" y="362.8" font-size="16" text-anchor="middle" fill="#111">OTA y ahorro</text>
+<rect x="330" y="120" width="170" height="60" rx="10" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="415.0" y="155.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">lector : RC522</text>
+<rect x="330" y="230" width="170" height="60" rx="10" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="415.0" y="265.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">ir : FC-51</text>
+<rect x="330" y="340" width="170" height="60" rx="10" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="415.0" y="375.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">oled : SSD1306</text>
+<rect x="330" y="450" width="170" height="60" rx="10" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="415.0" y="485.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">zumbador : KEPO</text>
+<rect x="20" y="120" width="170" height="60" rx="10" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="105.0" y="145.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">etiquetas [2]</text>
+<text x="105.0" y="166.2" font-size="16" text-anchor="middle" fill="#111">exterior / interior</text>
+<rect x="20" y="230" width="170" height="60" rx="10" fill="#fff2d9" stroke="#3b5471" stroke-width="1.8"/>
+<text x="105.0" y="255.0" font-size="16" text-anchor="middle" fill="#111">«external»</text>
+<text x="105.0" y="276.2" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Puerta y cabina</text>
+<rect x="20" y="340" width="170" height="170" rx="10" fill="#fff2d9" stroke="#3b5471" stroke-width="1.8"/>
+<text x="105.0" y="409.5" font-size="16" text-anchor="middle" fill="#111">«external»</text>
+<text x="105.0" y="430.6" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Personas</text>
+<text x="105.0" y="451.7" font-size="16" text-anchor="middle" fill="#111">junto al robot</text>
+<polyline points="190,150 330,150" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="245" y="140" font-size="14" text-anchor="middle" fill="#111">13,56 MHz</text>
+<polyline points="190,260 330,260" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="245" y="250" font-size="14" text-anchor="middle" fill="#111">IR reflejado</text>
+<polyline points="330,370 190,370" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="245" y="360" font-size="14" text-anchor="middle" fill="#111">estado</text>
+<polyline points="330,480 190,480" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="245" y="470" font-size="14" text-anchor="middle" fill="#111">pitidos</text>
+<polyline points="500,150 670,150" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="585" y="140" font-size="14" text-anchor="middle" fill="#111">SPI (VSPI)</text>
+<text x="585" y="168" font-size="13" text-anchor="middle" fill="#111">GPIO 18·19·23·5·4</text>
+<polyline points="500,260 670,260" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="585" y="250" font-size="14" text-anchor="middle" fill="#111">OUT → GPIO27</text>
+<polyline points="670,370 500,370" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="585" y="360" font-size="14" text-anchor="middle" fill="#111">I²C · GPIO 21·22</text>
+<polyline points="670,480 500,480" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="585" y="470" font-size="14" text-anchor="middle" fill="#111">GPIO25 → +</text>
+<rect x="1130" y="110" width="190" height="200" rx="10" fill="#fff2d9" stroke="#3b5471" stroke-width="1.8"/>
+<text x="1225.0" y="173.4" font-size="16" text-anchor="middle" fill="#111">«external»</text>
+<text x="1225.0" y="194.5" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">ThingsBoard</text>
+<text x="1225.0" y="215.6" font-size="16" text-anchor="middle" fill="#111">dashboard, reglas,</text>
+<text x="1225.0" y="236.7" font-size="16" text-anchor="middle" fill="#111">atributos, RPC</text>
+<text x="1225.0" y="257.8" font-size="16" text-anchor="middle" fill="#111">y repositorio OTA</text>
+<rect x="1130" y="360" width="190" height="60" rx="10" fill="#fff2d9" stroke="#3b5471" stroke-width="1.8"/>
+<text x="1225.0" y="385.0" font-size="16" text-anchor="middle" fill="#111">«external»</text>
+<text x="1225.0" y="406.2" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Servidor NTP</text>
+<rect x="1130" y="450" width="190" height="60" rx="10" fill="#fff2d9" stroke="#3b5471" stroke-width="1.8"/>
+<text x="1225.0" y="475.0" font-size="16" text-anchor="middle" fill="#111">«external»</text>
+<text x="1225.0" y="496.2" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Navegador</text>
+<rect x="1430" y="110" width="170" height="60" rx="10" fill="#fff2d9" stroke="#3b5471" stroke-width="1.8"/>
+<text x="1515.0" y="135.0" font-size="16" text-anchor="middle" fill="#111">«external»</text>
+<text x="1515.0" y="156.2" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Telegram</text>
+<rect x="1430" y="250" width="170" height="60" rx="10" fill="#fff2d9" stroke="#3b5471" stroke-width="1.8"/>
+<text x="1515.0" y="275.0" font-size="16" text-anchor="middle" fill="#111">«external»</text>
+<text x="1515.0" y="296.2" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Usuario</text>
+<polyline points="870,160 1130,160" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="1015" y="150" font-size="14" text-anchor="middle" fill="#111">HTTP: telemetría, avisos</text>
+<polyline points="1130,260 870,260" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="1015" y="250" font-size="14" text-anchor="middle" fill="#111">HTTP: órdenes RPC,</text>
+<text x="1015" y="280" font-size="14" text-anchor="middle" fill="#111">periodo_s, firmware</text>
+<polyline points="870,390 1130,390" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="1015" y="380" font-size="14" text-anchor="middle" fill="#111">SNTP: hora</text>
+<polyline points="870,480 1130,480" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)" stroke-dasharray="7 5"/>
+<text x="1015" y="470" font-size="14" text-anchor="middle" fill="#111">modo AP: portal HTTP</text>
+<polyline points="1320,140 1430,140" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="1375" y="130" font-size="14" text-anchor="middle" fill="#111">rule chain</text>
+<polyline points="1515,170 1515,250" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="1505" y="215" font-size="14" text-anchor="end" fill="#111">avisos</text>
+<polyline points="1430,280 1320,280" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="1375" y="270" font-size="14" text-anchor="middle" fill="#111">órdenes</text>
+<text x="1375" y="300" font-size="14" text-anchor="middle" fill="#111">y datos</text>
+<text x="810" y="578" font-size="15" text-anchor="middle" fill="#111" font-style="italic">Línea discontinua: solo sin red WiFi conocida. Telegram es solo de salida: el ESP32 nunca habla con él directamente.</text>
+</svg>

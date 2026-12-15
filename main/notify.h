@@ -1,7 +1,7 @@
 /*
  * Avisos para Telegram. Cada aviso sale una sola vez a ThingsBoard como una
  * telemetria suelta, {"mensaje":"..."}, y una rule chain de ThingsBoard lo
- * reenvia a Telegram (ver el README). No pasa por la tabla de telemetry.h:
+ * reenvia a Telegram (ver docs/manual-tecnico.md). No pasa por la tabla de telemetry.h:
  * esa se envia entera cada periodo, y el aviso saldria repetido.
  *
  * Los avisos esperan en una cola y los envia, en orden, su propia tarea:

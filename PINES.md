@@ -68,6 +68,7 @@ Los pines se cambian en menuconfig (`RUMBA_RFID_*_GPIO`). El bus es VSPI
 | `INTERIOR` | Dentro de la cabina | `F3:E0:45:80` |
 
 Las aprende el firmware solo: la primera que lee es la exterior y la
-segunda la interior (ver el README).
+segunda la interior (ver el
+[manual técnico](docs/manual-tecnico.md)).
 
 Datasheets en `docs/datasheets/`.

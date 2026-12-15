@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1300 760" width="1300" height="760" font-family="Helvetica, Arial, 'Liberation Sans', sans-serif">
+<rect width="100%" height="100%" fill="#fff"/>
+<defs>
+<marker id="arrow" markerWidth="12" markerHeight="10" refX="11" refY="5" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L12,5 L0,10 z" fill="#3b5471"/></marker>
+<marker id="diam" markerWidth="20" markerHeight="12" refX="0" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,6 L10,0 L20,6 L10,12 z" fill="#3b5471"/></marker>
+</defs>
+<text x="650.0" y="38" font-size="26" text-anchor="middle" fill="#111">Arquitectura lógica del firmware (carpeta main/)</text>
+<rect x="500" y="65" width="300" height="60" rx="12" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="650.0" y="90.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">main.c</text>
+<text x="650.0" y="111.2" font-size="16" text-anchor="middle" fill="#111">arranque y creación de tareas</text>
+<rect x="500" y="180" width="300" height="70" rx="12" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="650.0" y="210.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Órdenes</text>
+<text x="650.0" y="231.2" font-size="16" text-anchor="middle" fill="#111">tb_rpc</text>
+<rect x="950" y="180" width="310" height="70" rx="12" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="1105.0" y="210.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Conexión WiFi</text>
+<text x="1105.0" y="231.2" font-size="16" text-anchor="middle" fill="#111">wifi_manager · cred_store · web_portal</text>
+<rect x="240" y="310" width="300" height="70" rx="12" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="390.0" y="340.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Misión</text>
+<text x="390.0" y="361.2" font-size="16" text-anchor="middle" fill="#111">mission · mission_fsm</text>
+<rect x="760" y="310" width="300" height="70" rx="12" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="910.0" y="340.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Actualización OTA</text>
+<text x="910.0" y="361.2" font-size="16" text-anchor="middle" fill="#111">ota · time_sync</text>
+<rect x="330" y="440" width="240" height="70" rx="12" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="450.0" y="470.0" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Ahorro de energía</text>
+<text x="450.0" y="491.2" font-size="16" text-anchor="middle" fill="#111">power</text>
+<rect x="60" y="580" width="500" height="90" rx="12" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="310.0" y="609.5" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">Sensores y actuadores</text>
+<text x="310.0" y="630.6" font-size="16" text-anchor="middle" fill="#111">rfid · rfid_tags · ir_sensor · ir_debounce</text>
+<text x="310.0" y="651.7" font-size="16" text-anchor="middle" fill="#111">buzzer · buzzer_pattern · display · ui</text>
+<rect x="700" y="580" width="500" height="90" rx="12" fill="#eef3fa" stroke="#3b5471" stroke-width="1.8"/>
+<text x="950.0" y="609.5" font-size="16" text-anchor="middle" fill="#111" font-weight="bold">ThingsBoard</text>
+<text x="950.0" y="630.6" font-size="16" text-anchor="middle" fill="#111">telemetry · tb_http · tb_attr · notify</text>
+<text x="950.0" y="651.7" font-size="16" text-anchor="middle" fill="#111">HTTP: telemetría, atributos y avisos</text>
+<polyline points="650,125 650,180" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="800,100 1000,180" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="505,125 410,310" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="795,125 905,310" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="560,250 470,310" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="740,250 830,310" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="440,380 450,440" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="300,380 250,580" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="540,365 820,580" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="400,510 370,580" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="570,490 750,580" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="915,380 950,580" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<polyline points="560,625 700,625" fill="none" stroke="#3b5471" stroke-width="1.8" marker-end="url(#arrow)"/>
+<text x="650" y="715" font-size="15" text-anchor="middle" fill="#111" font-style="italic">Flecha: «usa». main.c inicia también el resto de módulos, y tb_rpc usa además rfid, buzzer, ui y tb_http.</text>
+<text x="650" y="738" font-size="15" text-anchor="middle" fill="#111" font-style="italic">mission_fsm, ir_debounce, rfid_tags y buzzer_pattern no dependen del ESP32: se pueden probar en un PC.</text>
+</svg>
