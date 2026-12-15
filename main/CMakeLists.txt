@@ -13,6 +13,7 @@ idf_component_register(
 set_source_files_properties(ota.c PROPERTIES
     COMPILE_DEFINITIONS "OTA_HORA=${OTA_HORA};OTA_MINUTO=${OTA_MINUTO}")
 
-# Genera la imagen SPIFFS a partir de ../spiffs_image (wifi.txt con la wifi de
-# la asignatura) y la graba en la particion "storage" con `idf.py flash`.
+# Genera la imagen SPIFFS a partir de ../spiffs_image (wifi.txt con la red
+# y su contrasena; hay un ejemplo en wifi.txt.ejemplo) y la
+# graba en la particion "storage" con `idf.py flash`.
 spiffs_create_partition_image(storage ../spiffs_image FLASH_IN_PROJECT)

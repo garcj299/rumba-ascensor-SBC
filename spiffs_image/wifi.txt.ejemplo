@@ -1,0 +1,4 @@
+# Copia este fichero como wifi.txt (en esta misma carpeta) y pon tu red.
+# Sin wifi.txt, el ESP32 arranca como punto de acceso con un portal web.
+ssid=NOMBRE_DE_TU_RED
+password=CONTRASENA

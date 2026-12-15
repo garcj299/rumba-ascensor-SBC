@@ -9,9 +9,11 @@ menu "Rumba Ascensor - ThingsBoard + OTA"
 
     config TB_TOKEN
         string "Access token del dispositivo"
-        default "RcPWqA6MF3YMmHBszg3o"
+        default ""
         help
-            Devices -> (dispositivo) -> Copy access token.
+            Devices -> (dispositivo) -> Copy access token. Vacio por defecto:
+            es una clave y no se sube al repositorio. Se guarda en sdkconfig,
+            que esta en .gitignore.
 
     config TB_PERIOD_S
         int "Periodo de envio inicial (s)"

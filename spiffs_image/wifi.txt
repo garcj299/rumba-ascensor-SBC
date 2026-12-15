@@ -1,3 +1,0 @@
-# Configuracion WiFi de rumba-ascensor (texto plano, una clave=valor por linea)
-ssid=Oneplus
-password=Biao1234

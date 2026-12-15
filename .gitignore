@@ -2,3 +2,14 @@ build/
 sdkconfig.old
 managed_components/
 dependencies.lock
+
+# Claves y configuracion local: no se publican.
+# sdkconfig lo genera ESP-IDF a partir de sdkconfig.defaults; guarda el token
+# de ThingsBoard. wifi.txt guarda la red y su contrasena (hay un ejemplo en
+# spiffs_image/wifi.txt.ejemplo).
+sdkconfig
+spiffs_image/wifi.txt
+.vscode/settings.json
+
+# Memoria en Word (lleva los correos de los miembros)
+docs/memoria/
